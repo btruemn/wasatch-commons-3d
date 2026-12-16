@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wasatch Commons 3D Model</title>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
+<style>
+  html,body{margin:0;height:100%;background:#1b1d1c;font-family:system-ui,sans-serif}
+  model-viewer{width:100%;height:100%;--poster-color:#1b1d1c}
+  .hint{position:fixed;left:12px;bottom:10px;color:#cfd3d1;font-size:12px;background:rgba(0,0,0,.45);padding:4px 8px;border-radius:4px;pointer-events:none}
+</style>
+</head>
+<body>
+<model-viewer src="model.glb" alt="3D model of the community"
+  camera-controls touch-action="pan-y" interaction-prompt="none"
+  camera-orbit="30deg 55deg auto" min-camera-orbit="auto 5deg auto" max-camera-orbit="auto 88deg auto"
+  shadow-intensity="0" exposure="1.1" loading="eager">
+  <div slot="progress-bar"></div>
+</model-viewer>
+<div class="hint">Drag to rotate · scroll or pinch to zoom · right-drag or two fingers to pan</div>
+</body>
+</html>

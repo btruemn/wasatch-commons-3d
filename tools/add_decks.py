@@ -13,6 +13,7 @@ from shapely.ops import unary_union, polygonize
 
 PATH = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).parent.parent / 'roofs' / 'model.json')
 UNIT_FIX = {}
+NOT_DECKS = {'4'}  # units whose flat floor in the model is not a deck (Ben: unit 4 has no back deck)
 RAIL_COLOUR = {'21': 'black'}  # the one deck in the photos with a dark railing  # e.g. {'C': {'4': '3'}} if a deck's unit turns out wrong
 DIRS = ['E', 'NE', 'N', 'NW', 'W', 'SW', 'S', 'SE']
 
@@ -119,6 +120,7 @@ for b in d[:-1]:
         near = min(b['s'], key=lambda s: min(seg_d((cx, cy), r[i], r[i+1]) for r in s['r'] for i in range(len(r)-1)))
         unit = UNIT_FIX.get(b['k'], {}).get(near['u'], near['u'])
         sid = 'Deck U' + unit
+        if unit in NOT_DECKS: continue
         depth = math.hypot(rect[3][0]-rect[0][0], rect[3][1]-rect[0][1])
         # label: reads upright from the open end, so "up" points back toward the house
         lw = min(L*.78, 3.4); lh = lw/(.62*len(sid)+.1)

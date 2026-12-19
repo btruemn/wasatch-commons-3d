@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Wasatch Commons roofs</title>
+<meta name="claude:search" content="Interactive 3D model of the Wasatch Commons buildings A to N. Turn, zoom and tap any of numbered roof sections to see its size, slope and direction. Tan roofs with painted section numbers on cream walls, with trees, paths and carports around them. A 3D roof map or site viewer.">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--sky:light-dark(#f4f1e7,#141c19);--card:light-dark(#ffffff,#202b26);--ink:light-dark(#211a15,#f1ede2);--soft:light-dark(#65594e,#b9b7a8);--line:light-dark(#ddd5c6,#3b4942);--red:light-dark(#b3261e,#ff8d7d);--sel:#ffd21f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--sky);color:var(--ink);font:16px/1.4 Overpass,"Segoe UI",system-ui,sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;font-weight:600}
+button:hover{border-color:var(--soft)}
+button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+:focus-visible{outline:3px solid #2f7de1;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#app{display:grid;grid-template:minmax(0,1fr)/340px minmax(0,1fr);height:100%}
+#side{background:var(--card);border-right:1px solid var(--line);padding:18px 18px 14px;display:flex;flex-direction:column;gap:14px;overflow-y:auto}
+h1{font-size:26px;line-height:1.05;font-weight:800;margin:0}
+#b{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+#b button{padding:0;font-weight:800;font-size:18px}
+form{display:flex;gap:8px}
+#q{flex:1;height:44px;border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--sky);font-size:16px}
+#msg{font-size:14px;color:var(--red);margin:0}#msg:empty{display:none}
+#info{border-top:1px solid var(--line);padding-top:14px}
+#info h2{font-size:44px;line-height:1;font-weight:800;margin:0;display:flex;align-items:center;gap:8px}
+#info h2 span{flex:1}
+#info h2 button{font-size:22px;width:44px;padding:0}
+#info p{margin:6px 0 0;color:var(--soft);font-size:15px}
+dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 0}
+dt{font-size:13px;color:var(--soft)}dd::first-letter{text-transform:uppercase}dd{margin:0;font-size:17px;font-weight:800;line-height:1.2}
+#list{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+#list button{padding:0 10px;min-width:48px}
+#list button[aria-pressed=true]{background:var(--sel);color:#211a15;border-color:#211a15}
+#note{margin:auto 0 0;font-size:13px;color:var(--soft)}
+#note i{display:inline-block;width:14px;height:14px;border-radius:3px;background:#a5bccd;vertical-align:-2px;margin-right:5px}
+#view{position:relative;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;outline-offset:-4px}
+#tools{position:absolute;right:14px;bottom:14px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;padding-left:14px}
+#comp{position:absolute;right:14px;top:14px;width:56px;height:56px;border-radius:50%;padding:0}
+#comp svg{width:100%;height:100%;display:block}
+#tip{position:absolute;pointer-events:none;background:#211a15;color:#fff;border-radius:6px;padding:3px 8px 1px;font-weight:800;transform:translate(14px,-120%);display:none}
+#load{position:absolute;inset:0;display:grid;place-items:center;font-weight:600;color:var(--soft);padding:20px;text-align:center}
+@media(max-width:820px){
+ #app{grid-template:minmax(0,1fr) auto/minmax(0,1fr)}
+ #view{grid-row:1}#side{grid-row:2;display:grid;grid-template-columns:minmax(0,1fr) 168px;align-items:center;border-right:0;border-top:1px solid var(--line);padding:10px 16px;gap:8px 12px;max-height:50vh}
+ #side>*{grid-column:1/-1}h1{font-size:18px;grid-area:1/1!important}form{grid-area:1/2!important}#go{display:none}
+ #b{display:flex;overflow-x:auto;padding:3px;margin:0 -3px}#b button{flex:0 0 44px}
+ #info{padding-top:8px}#info h2{font-size:30px}dl{margin-top:6px}#list{flex-wrap:nowrap;overflow-x:auto;margin:8px -3px 0;padding:3px}#list button{flex:none}
+ #tools{bottom:10px;right:10px}
+}
+@media(max-width:560px){#tl,#tr,#zi,#zo{display:none}}
+</style>
+<div id="app">
+<div id="side">
+<h1>Wasatch Commons roofs</h1>
+<div id="b" role="group" aria-label="Buildings"></div>
+<form id="f"><input id="q" aria-label="Find a roof section" placeholder="Find, like D5" autocomplete="off" maxlength="4"><button id="go">Go</button></form>
+<p id="msg" role="status"></p>
+<section id="info" aria-live="polite"></section>
+<p id="note"><i></i>Blue-grey: hidden by trees, so the outline is estimated. Sizes are approximate.<span id="up"></span> Roads and paths © OpenStreetMap contributors.</p>
+</div>
+<div id="view">
+<canvas id="c" tabindex="0" aria-label="3D model of the buildings. Use the building and section buttons to move around it."></canvas>
+<div id="load">Loading the model…</div>
+<div id="tip"></div>
+<button id="comp" aria-label="Turn to face north" title="Turn to face north"><svg viewBox="0 0 56 56" aria-hidden="true"><g id="nd"><path d="M28 17l6 13h-12z" fill="var(--red)"/><path d="M28 43l6-13h-12z" fill="var(--soft)"/><text x="28" y="14" text-anchor="middle" font-size="12" font-weight="800" fill="currentColor">N</text></g></svg></button>
+<div id="tools"><button id="tl" aria-label="Turn left">↺</button><button id="tr" aria-label="Turn right">↻</button><button id="zi" aria-label="Zoom in">+</button><button id="zo" aria-label="Zoom out">−</button><button id="trees" aria-pressed="true">Trees</button><button id="top">From above</button><button id="all">Whole site</button></div>
+</div>
+</div>
+<script src="three.min.js"></script>
+<script src="OrbitControls.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),T=window.THREE;
+const DIR={N:'north',NE:'northeast',E:'east',SE:'southeast',S:'south',SW:'southwest',W:'west',NW:'northwest'};
+const AZ={N:0,NE:45,E:90,SE:135,S:180,SW:225,W:270,NW:315};
+const TINT=['#d8a67c','#bd8058','#ecc9a0','#a96f4c','#e0b48f','#c99268'],EST='#a5bccd',SEL='#ffd21f';
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let B=[],site,byId={},cur=null,bld=null;
+
+async function start(){
+ if(!T||!T.OrbitControls)throw Error('lib');
+ const r=await fetch('model.json');if(!r.ok)throw Error('data');
+ const d=await r.json();site=d.pop();B=d;
+ await Promise.race([Promise.all([document.fonts.load('800 80px Overpass','A1')]),new Promise(r=>setTimeout(r,2500))]).catch(()=>{});
+ build();$('load').remove();if(site.up)$('up').textContent=` Updated ${site.up}.`;
+ $('b').innerHTML=B.map(b=>`<button data-b="${b.k}" aria-pressed="false" aria-label="Building ${b.k}">${b.k}</button>`).join('');
+ route(true);addEventListener('hashchange',()=>route());
+}
+
+// ---------- scene: x east, y up, z south
+const cv=$('c');let ren,sc,cam,ctl,sun,hemi,treeM,ground,dirty=true,tw=null;
+const bodies=[],secs=[],pins=[],labs=[];
+let lay=-20;const under=m=>{m.material.depthWrite=false;m.renderOrder=lay++;return m}; // ground layers paint in order, so overlaps never flicker
+const LC=c=>new T.Color(c).convertSRGBToLinear();
+const P=(x,y,z=0)=>new T.Vector3(x,z,-y);
+function flat(pts,col,y){ // ribbon or polygon on the ground
+ const s=new T.Shape(pts.map(p=>new T.Vector2(p[0],p[1])));
+ const m=new T.Mesh(new T.ShapeGeometry(s),new T.MeshLambertMaterial({color:LC(col)}));m.rotation.x=-Math.PI/2;m.position.y=y;m.receiveShadow=true;sc.add(under(m));return m}
+function ribbon(p,w,col,y){
+ const c=new T.CatmullRomCurve3(p.map(q=>P(q[0],q[1])),false,'centripetal'),n=p.length*6,v=[],ix=[];
+ for(let i=0;i<=n;i++){const a=c.getPoint(i/n),t=c.getTangent(i/n),s=new T.Vector3(-t.z,0,t.x).normalize().multiplyScalar(w/2);v.push(a.x-s.x,y,a.z-s.z,a.x+s.x,y,a.z+s.z);if(i<n){const k=i*2;ix.push(k,k+1,k+2,k+1,k+3,k+2)}}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setAttribute('normal',new T.Float32BufferAttribute(v.map((_,i)=>i%3===1?1:0),3));g.setIndex(ix);
+ const m=new T.Mesh(g,new T.MeshLambertMaterial({color:LC(col)}));sc.add(under(m))}
+function boxAt(x,y,z0,z1,w,d,deg,col){const m=new T.Mesh(new T.BoxGeometry(w,z1-z0,d),new T.MeshLambertMaterial({color:LC(col)}));m.position.copy(P(x,y,(z0+z1)/2));m.rotation.y=deg*Math.PI/180;m.castShadow=m.receiveShadow=true;sc.add(m);return m}
+function quad(p,col,lift=0){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p.flatMap(q=>[q[0],q[2]+lift,-q[1]]),3));g.setIndex([0,1,2,0,2,3]);g.computeVertexNormals();const m=new T.Mesh(g,new T.MeshLambertMaterial({color:LC(col),side:T.DoubleSide}));sc.add(m);return m}
+function text(t,w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'));const x=new T.CanvasTexture(c);x.encoding=T.sRGBEncoding;x.anisotropy=ren.capabilities.getMaxAnisotropy();return x}
+
+function build(){
+ ren=new T.WebGLRenderer({canvas:cv,antialias:true});ren.outputEncoding=T.sRGBEncoding;ren.setPixelRatio(Math.min(devicePixelRatio,2));
+ ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.shadowMap.autoUpdate=false;
+ sc=new T.Scene();cam=new T.PerspectiveCamera(38,1,1,900);
+ hemi=new T.HemisphereLight('#ffffff','#cfc4ac',.8);sc.add(hemi);
+ sun=new T.DirectionalLight('#fff3e0',.42);sun.position.set(-165,245,145);sun.target.position.set(-25,0,0);sc.add(sun,sun.target);
+ sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:-125,right:125,top:125,bottom:-125,near:20,far:620});sun.shadow.bias=-.0006;sun.shadow.normalBias=.06;
+ const g0=new T.Mesh(new T.CircleGeometry(420,48),new T.MeshLambertMaterial({color:LC('#cfd2a6')}));g0.rotation.x=-Math.PI/2;g0.position.y=-.06;g0.receiveShadow=true;sc.add(under(g0));ground=g0;
+ const w=site.way;ribbon(w.utah,9,'#8f8c86',.0);ribbon(w.cheyenne,9,'#8f8c86',0);ribbon(w.westdrive,6.5,'#8f8c86',.05);ribbon(w.eastdrive,6.5,'#8f8c86',.05);
+ flat([[-85,23],[-65,23],[-65,-11],[-85,-11]],'#8f8c86',.1);flat([[21,-9],[42,-9],[42,-47],[21,-47]],'#8f8c86',.1);
+ ribbon(w.path,2.6,'#d8c9b4',.15);
+ // carports with solar panels
+ const port=(q,top)=>{const x=q.slice(0,4).map(p=>p[0]),y=q.slice(0,4).map(p=>p[1]),x0=Math.min(...x),x1=Math.max(...x),y0=Math.min(...y),y1=Math.max(...y),cx=(x0+x1)/2,cy=(y0+y1)/2;
+  boxAt(cx,cy,top-.25,top,x1-x0,y1-y0,0,'#f3f2ec');quad([[x0+.9,y0+.9,top],[x1-.9,y0+.9,top],[x1-.9,y1-.9,top],[x0+.9,y1-.9,top]],'#2c4a73',.04);
+  for(let i=0;i<5;i++)for(const u of[x0+.6,x1-.6])boxAt(u,y0+1+i*(y1-y0-2)/4,0,top-.2,.2,.2,0,'#dcd8cc')};
+ port(site.aa,2.75);site.bb.forEach(q=>port(q,2.9));
+ // trees
+ const tg=new T.IcosahedronGeometry(1,1),kg=new T.CylinderGeometry(.5,.7,1,6),n=site.trees.length,o=new T.Object3D();
+ treeM=new T.InstancedMesh(tg,new T.MeshLambertMaterial({color:LC('#fff'),flatShading:true}),n);const tk=new T.InstancedMesh(kg,new T.MeshLambertMaterial({color:LC('#7b6350')}),n);
+ site.trees.forEach(([x,y,h,r],i)=>{o.rotation.set(0,i*1.7,0);h=Math.min(h,r*4.2);o.position.copy(P(x,y,h*.62));o.scale.set(r,h*.4,r);o.updateMatrix();treeM.setMatrixAt(i,o.matrix);treeM.setColorAt(i,LC(['#7f9c57','#8fa964','#6f8f52','#98ab5f'][i*7%4]));
+  o.position.copy(P(x,y,h*.15));o.scale.set(r*.16,h*.3,r*.16);o.updateMatrix();tk.setMatrixAt(i,o.matrix)});
+ treeM.trunk=tk;treeM.add(tk);sc.add(treeM);
+ // buildings
+ const PAL=['#c4946e','#eadfc6','#fbf8f0','#a39686'].map(LC);
+ for(const b of B){
+  const v=[],c=[];b.f.forEach((i,j)=>{v.push(b.v[i*3]/100,b.v[i*3+2]/100,-b.v[i*3+1]/100);const q=PAL[b.c[j/3|0]];c.push(q.r,q.g,q.b)});
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));g.computeVertexNormals();
+  const m=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true}));m.castShadow=m.receiveShadow=true;m.userData.b=b;sc.add(m);bodies.push(m);
+  b.b.forEach(q=>{const x=boxAt(q[0],q[1],q[2],q[3],q[4],q[5],q[6],'#f4f3ee');x.userData.b=b;bodies.push(x)});
+  b.p.forEach(q=>quad(q.p,q.t==='solar'?'#25406b':'#5d5149'));
+  for(const s of b.s){
+   s.b=b;byId[s.id]=s;s.col=s.n===1?EST:TINT[s.c];
+   const g=new T.BufferGeometry();const w=[];for(let i=0;i<s.v.length;i+=3)w.push(s.v[i]/100,s.v[i+2]/100,-s.v[i+1]/100);
+   g.setAttribute('position',new T.Float32BufferAttribute(w,3));g.setIndex(s.t);g.computeVertexNormals();
+   const m=s.mesh=new T.Mesh(g,new T.MeshLambertMaterial({color:LC(s.col),side:T.DoubleSide}));m.receiveShadow=true;m.userData.s=s;sc.add(m);secs.push(m);
+   const N=new T.Vector3().fromBufferAttribute(g.attributes.normal,0);if(N.y<0)N.negate();
+   const e=[],ix=[];for(const r of s.r)for(let i=0;i<r.length-1;i++){const a=P(...r[i]),q=P(...r[i+1]),d=q.clone().sub(a).normalize(),k=N.clone().cross(d).multiplyScalar(.075),x=d.multiplyScalar(.07),j=e.length/3;
+     for(const p of[a.clone().sub(x).sub(k),q.clone().add(x).sub(k),q.clone().add(x).add(k),a.clone().sub(x).add(k)])e.push(p.x,p.y,p.z);ix.push(j,j+1,j+2,j,j+2,j+3)}
+   const eg=new T.BufferGeometry();eg.setAttribute('position',new T.Float32BufferAttribute(e,3));eg.setIndex(ix);sc.add(new T.Mesh(eg,new T.MeshBasicMaterial({color:LC('#4a2f20'),side:T.DoubleSide})));
+   const asp=.62*s.id.length+.1,H=160,W=Math.round(H*asp);
+   const tx=text(s.id,W,H,x=>{x.font='800 150px Overpass,system-ui,sans-serif';x.textAlign='center';x.textBaseline='alphabetic';const k=Math.min(1,(W-14)/x.measureText(s.id).width);x.translate(W/2,H*.5+52);x.scale(k,1);x.lineJoin='round';x.lineWidth=16;x.strokeStyle='rgba(255,246,230,.9)';x.strokeText(s.id,0,0);x.fillStyle='#1c1410';x.fillText(s.id,0,0)});
+   const lg=new T.BufferGeometry();lg.setAttribute('position',new T.Float32BufferAttribute(s.l.flatMap(q=>[q[0],q[2],-q[1]]),3));lg.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));lg.setIndex([0,1,2,0,2,3]);
+   const lm=new T.Mesh(lg,new T.MeshBasicMaterial({map:tx,transparent:true,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));lm.up2=P(...s.l[3]).sub(P(...s.l[0])).normalize();lm.flip=false;sc.add(lm);labs.push(lm);
+  }
+  const tx=text(b.k,128,128,x=>{x.fillStyle='#b3261e';x.beginPath();x.arc(64,64,58,0,7);x.fill();x.lineWidth=7;x.strokeStyle='#fff';x.stroke();x.fillStyle='#fff';x.font='800 78px Overpass,system-ui,sans-serif';x.textAlign='center';x.fillText(b.k,64,92)});
+  const p=new T.Sprite(new T.SpriteMaterial({map:tx,sizeAttenuation:false,depthTest:false,transparent:true}));p.position.copy(P(b.x,b.y,b.h+3.2));p.renderOrder=9;p.userData.b=b;sc.add(p);pins.push(p);
+ }
+ ctl=new T.OrbitControls(cam,cv);ctl.enableDamping=!calm;ctl.dampingFactor=.12;ctl.maxPolarAngle=1.52;ctl.minDistance=9;ctl.maxDistance=330;ctl.screenSpacePanning=false;
+ ctl.addEventListener('change',()=>dirty=true);ctl.addEventListener('start',()=>tw=null);
+ theme();new MutationObserver(theme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});matchMedia('(prefers-color-scheme:dark)').addEventListener('change',theme);
+ const ro=new ResizeObserver(size);ro.observe($('view'));size();
+ ren.shadowMap.needsUpdate=true;loop();
+}
+function theme(){const s=getComputedStyle(document.body).backgroundColor,c=new T.Color(s),dark=c.r+c.g+c.b<1;sc.background=c;sc.fog=new T.Fog(c,420,760);hemi.intensity=dark?.62:.78;sun.intensity=dark?.36:.44;ground.material.color.copy(LC(dark?'#56644b':'#cdd1a4'));dirty=true}
+function size(){const w=$('view').clientWidth,h=$('view').clientHeight;if(!w||!h)return;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();dirty=true}
+function loop(){requestAnimationFrame(loop);
+ if(tw){tw.t=Math.min(1,tw.t+(calm?1:1/42));const k=tw.t<.5?4*Math.pow(tw.t,3):1-Math.pow(-2*tw.t+2,3)/2;place(tw.a.map((v,i)=>v+(tw.b[i]-v)*k));if(tw.t===1)tw=null;dirty=true}
+ ctl.update();if(!dirty)return;dirty=false;
+ const px=40/$('view').clientHeight*2*Math.tan(cam.fov*Math.PI/360);
+ for(const p of pins){p.scale.set(px,px,1);p.visible=cam.position.distanceTo(p.position)>48&&p.userData.b!==bld}
+ cam.updateMatrixWorld();const cu=new T.Vector3().setFromMatrixColumn(cam.matrixWorld,1);
+ for(const m of labs){const d=cu.dot(m.up2),f=m.flip?d<.12:d<-.12;if(f!==m.flip){m.flip=f;m.geometry.attributes.uv.array.set(f?[1,1,0,1,0,0,1,0]:[0,0,1,0,1,1,0,1]);m.geometry.attributes.uv.needsUpdate=true}}
+ ren.render(sc,cam);
+ $('nd').setAttribute('transform',`rotate(${(ctl.getAzimuthalAngle()*180/Math.PI).toFixed(1)} 28 28)`)}
+// a view is [x,y,height, azimuth the camera stands at (deg, from north), elevation deg, distance]
+const now=()=>{const o=cam.position.clone().sub(ctl.target),d=o.length();return[ctl.target.x,-ctl.target.z,ctl.target.y,Math.atan2(o.x,-o.z)*180/Math.PI,Math.asin(o.y/d)*180/Math.PI,d]};
+function place(v){const a=v[3]*Math.PI/180,e=Math.min(v[4],89.9)*Math.PI/180;ctl.target.copy(P(v[0],v[1],v[2]));cam.position.copy(ctl.target).add(P(Math.sin(a)*Math.cos(e)*v[5],Math.cos(a)*Math.cos(e)*v[5],Math.sin(e)*v[5]))}
+function fly(v,jump){const a=now();let d=((v[3]-a[3])%360+540)%360-180;v=v.slice();v[3]=a[3]+d;if(jump){place(v);tw=null;dirty=true}else tw={a,b:v,t:0}}
+const fitD=r=>r/Math.tan(cam.fov*Math.PI/360)/Math.min(1,cam.aspect);
+const HOME=()=>[-25,0,0,205,44,fitD(64)];
+
+// ---------- selection
+function select(s,b,opt={}){
+ if(cur)cur.mesh.material.color.copy(LC(cur.col));
+ cur=s;bld=b;if(s)s.mesh.material.color.copy(LC(SEL));
+ const f=treeM.material;f.transparent=!!b;f.opacity=b?.16:1;treeM.trunk.visible=!b;f.depthWrite=!b;f.needsUpdate=true;
+ document.querySelectorAll('#b button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.b===(b&&b.k)));
+ info();dirty=true;
+ if(!opt.stay){
+  if(s){const c=s.r[0].reduce((m,p)=>[m[0]+p[0],m[1]+p[1],m[2]+p[2]],[0,0,0]).map(v=>v/s.r[0].length);fly([c[0],c[1],c[2],AZ[s.d],48,fitD(Math.max(7,b.r*.62))],opt.jump)}
+  else if(b)fly([b.x,b.y,2.5,opt.jump?205:now()[3],46,fitD(b.r*1.12)],opt.jump);
+  else fly(HOME(),opt.jump)}
+ const h=s?s.id:b?b.k:'';if(location.hash.slice(1)!==h)location.hash=h;
+}
+function route(first){const h=decodeURIComponent(location.hash.slice(1)).toUpperCase(),s=byId[h],b=B.find(x=>x.k===h);if(!first&&h===(cur?cur.id:bld?bld.k:''))return;select(s||null,s?s.b:b||null,{jump:first})}
+function info(){
+ const s=cur,b=bld,n=$('info');
+ if(!b){const k=B.reduce((a,x)=>a+x.s.length,0);n.innerHTML=`<p style="margin:0">${k} roof sections on ${B.length} buildings. Pick a building letter, or tap a roof, to see its number and size.</p><p>${matchMedia('(pointer:coarse)').matches?'Drag with one finger to turn. Pinch to zoom. Drag with two fingers to move.':'Drag to turn, scroll to zoom, right-drag to move.'}</p>`;return}
+ const tot=b.s.reduce((a,x)=>a+x.a,0);
+ n.innerHTML=(s?`<h2><span>${s.id}</span><button id="pv" aria-label="Previous section">‹</button><button id="nx" aria-label="Next section">›</button></h2>
+ <dl><div><dt>Size</dt><dd>${s.a.toLocaleString()} sq ft</dd></div><div><dt>Slope</dt><dd>${s.s===null?'Not measured':s.s+' in 12'}</dd></div><div><dt>Faces</dt><dd>${DIR[s.d]}</dd></div></dl>
+ ${s.n===1?'<p>Hidden by trees, so the outline is estimated.</p>':s.n===2?'<p>Narrow strip along the ridge.</p>':s.n===3?'<p>Part of this section runs under the roof above it.</p>':''}`
+ :`<h2><span>Building ${b.k}</span></h2><p>${b.s.length} roof sections, about ${tot.toLocaleString()} sq ft</p>`)+
+ `<div id="list" role="group" aria-label="Sections on building ${b.k}">${b.s.map(x=>`<button data-s="${x.id}" aria-pressed="${x===s}">${x.id}</button>`).join('')}</div>`;
+ const a=n.querySelector('#list [aria-pressed=true]');if(a){const l=$('list');if(l.scrollWidth>l.clientWidth)l.scrollLeft=a.offsetLeft-l.offsetLeft-l.clientWidth/2+24}
+}
+const step=d=>{if(!cur)return;const l=bld.s,i=(l.indexOf(cur)+d+l.length)%l.length;select(l[i],bld)};
+$('b').onclick=e=>{const k=e.target.dataset.b;if(k)select(null,B.find(b=>b.k===k))};
+$('info').onclick=e=>{const t=e.target;if(t.id==='pv'||t.id==='nx'){step(t.id==='nx'?1:-1);$(t.id)?.focus()}else if(t.dataset.s){const k=t.dataset.s;select(byId[k],byId[k].b);document.querySelector(`[data-s="${k}"]`)?.focus({preventScroll:true})}};
+$('f').onsubmit=e=>{e.preventDefault();const k=$('q').value.toUpperCase().replace(/[^A-Z0-9]/g,''),s=byId[k],b=B.find(x=>x.k===k);$('msg').textContent='';if(s)select(s,s.b);else if(b)select(null,b);else if(k){const m=B.find(x=>x.k===k[0]);$('msg').textContent=m?`Building ${m.k} has sections ${m.k}1 to ${m.k}${m.s.length}.`:'Buildings are A to H and J to N.'}};
+$('all').onclick=()=>select(null,null);
+$('top').onclick=()=>{const v=now();fly(bld?[v[0],v[1],v[2],180,89.5,v[5]]:[-25,-4,0,180,89.5,fitD(78)])};
+$('comp').onclick=()=>{const v=now();fly([v[0],v[1],v[2],180,v[4],v[5]])};
+const nudge=(a,z)=>{const v=tw?tw.b.slice():now();fly([v[0],v[1],v[2],v[3]+a,v[4],Math.min(330,Math.max(9,v[5]*z))])};
+$('tl').onclick=()=>nudge(45,1);$('tr').onclick=()=>nudge(-45,1);$('zi').onclick=()=>nudge(0,.75);$('zo').onclick=()=>nudge(0,1.33);
+$('trees').onclick=e=>{treeM.visible=!treeM.visible;e.currentTarget.setAttribute('aria-pressed',treeM.visible);dirty=true};
+cv.onkeydown=e=>{if(e.key==='ArrowRight')step(1);else if(e.key==='ArrowLeft')step(-1);else if(e.key==='Escape')select(null,null)};
+// picking
+let dn=null;
+function pick(e){const r=cv.getBoundingClientRect(),c=new T.Raycaster();c.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),cam);
+ const p=c.intersectObjects(pins.filter(x=>x.visible))[0];if(p)return{b:p.object.userData.b};
+ const h=c.intersectObjects(secs.concat(bodies))[0];if(!h)return null;const u=h.object.userData;return u.s?{s:u.s,b:u.s.b}:{b:u.b}}
+cv.addEventListener('pointerdown',e=>{dn=[e.clientX,e.clientY];$('tip').style.display='none'});
+cv.addEventListener('pointerup',e=>{if(!dn||e.button)return;const m=Math.hypot(e.clientX-dn[0],e.clientY-dn[1]);dn=null;if(m>6)return;const h=pick(e);if(h){const same=h.b===bld;select(h.s||null,h.b,{stay:!!h.s&&same})}});
+cv.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||dn||!B.length||!cam)return;const h=pick(e),t=$('tip');cv.style.cursor=h?'pointer':'grab';if(h){const r=cv.getBoundingClientRect();t.textContent=h.s?h.s.id:'Building '+h.b.k;t.style.cssText=`display:block;left:${Math.min(e.clientX-r.left,r.width-120)}px;top:${Math.max(e.clientY-r.top,40)}px`}else t.style.display='none'});
+cv.addEventListener('pointerleave',()=>$('tip').style.display='none');
+addEventListener('claude:export',e=>{if(B.length)e.detail.setRows('#list',B.flatMap(b=>b.s.map(s=>({Section:s.id,'Sq ft':s.a,Slope:s.s===null?'Not measured':s.s+' in 12',Faces:DIR[s.d],Note:['','Outline estimated, under trees','Narrow strip along ridge','Part runs under the roof above'][s.n]}))))});
+start().catch(e=>{const l=$('load');if(l)l.textContent=e.message==='lib'?'The 3D library did not load. Reload the page to try again.':'The model could not be shown. Reload the page, or try a browser with 3D graphics turned on.';console.error(e)});
+}
+</script>
+</body></html>

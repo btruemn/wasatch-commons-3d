@@ -147,7 +147,7 @@ if not any(x['id'] == 'C11' for x in c['s']):
         k = len(vs); vs += [[a, b_, z + .02] for a, b_, z in q]; ts += [k, k+1, k+2, k, k+2, k+3]
     f = [P3(t0, nf, 0), P3(t1, nf, 0), P3(t1, nf, 1.15), P3(t0, nf, 1.15)]  # front glass
     put([f[0], f[1], f[2]], GL); put([f[0], f[2], f[3]], GL)
-    for t in (t0, t1):                                                # side glass under the curve
+    for t in (t1,):                       # east side glass (the west side is against C10's wall)
         for (na, za), (nb_, zb) in zip([(nf, 0)] + prof[:-1], prof):
             pass
         pts = [P3(t, n, z) for n, z in prof]
@@ -161,10 +161,35 @@ if not any(x['id'] == 'C11' for x in c['s']):
             m1, m2 = P3(t + .03, na, za + .01), P3(t - .03, nb_, zb + .01)
             put([a, m1, b_], FR); put([a, b_, m2], FR)
     c['f'], c['c'] = nf_, nc_
+    # C10 wraps round the greenhouse's west side (IMG_0132): its west end runs on down the same
+    # slope to the greenhouse front, over a solid stucco wing.
+    c10 = next(x for x in c['s'] if x['id'] == 'C10')
+    A = np.array([[p[0], p[1], 1] for p in c10['r'][0]]); Z = np.array([p[2] for p in c10['r'][0]])
+    ka, kb, kc = np.linalg.lstsq(A, Z, rcond=None)[0]; z10 = lambda x, y: ka*x + kb*y + kc
+    tw = min(float(np.dot(T, p[:2])) for p in c10['r'][0])
+    def tn(t, n): x, y = t*T + n*Nn; return (float(x), float(y))
+    ext = Polygon([tn(tw, nb - .05), tn(t0, nb - .05), tn(t0, nf), tn(tw, nf)])
+    P10 = Polygon([p[:2] for p in c10['r'][0]]).union(ext).buffer(.005, join_style=2).simplify(.01)
+    ex = []
+    for tr_ in shapely.constrained_delaunay_triangles(P10).geoms:
+        if tr_.within(P10.buffer(1e-6)): ex += list(tr_.exterior.coords)[:3]
+    c10['v'] = [int(round(q*100)) for x, y in ex for q in (x, y, z10(x, y))]; c10['t'] = list(range(len(ex)))
+    c10['r'] = [[[round(x, 2), round(y, 2), round(z10(x, y), 2)] for x, y in P10.exterior.coords]]
+    c10['a'] = round(c10['a'] + ext.area * math.hypot(1, math.hypot(ka, kb)) * 10.7639)
+    cb = [tn(tw, nb), tn(t0, nb), tn(t0, nf), tn(tw, nf)]
+    def wput(tri):
+        for t in (tri, tri[::-1]):
+            for p in t:
+                cv.extend(int(round(q*100)) for q in p); c['f'].append(len(cv)//3 - 1)
+            c['c'].append(1)
+    for (xa, ya), (xb, yb) in zip(cb, cb[1:] + cb[:1]):
+        ta, tb = [xa, ya, z10(xa, ya) - .06], [xb, yb, z10(xb, yb) - .06]
+        wput([[xa, ya, 0], [xb, yb, 0], tb]); wput([[xa, ya, 0], tb, ta])
+    print('C10 wraps the greenhouse: now', c10['a'], 'sq ft')
     outline = [P3(t0, nf, 1.17), P3(t1, nf, 1.17), P3(t1, nb, 1.64), P3(t0, nb, 1.64)]
     area = sum(math.hypot(nb_-na, zb-za) for (na, za), (nb_, zb) in zip(prof, prof[1:])) * (t1-t0) + 1.15*(t1-t0)
-    tm, w, h = (t0+t1)/2, 1.5, .6
-    lz = lambda n: np.interp(-n, [-x for x, _ in prof][::-1], [z for _, z in prof][::-1]) + .06
+    tm, w, h = (t0+t1)/2, 2.3, .9
+    lz = lambda n: np.interp(-n, [-x for x, _ in prof], [z for _, z in prof]) + .06
     nm = nf - 1.25
     c['s'].append({'id': 'C11', 'u': '4', 'k': 'glass', 'a': round(area*10.7639), 's': None, 'd': 'S', 'n': 0, 'c': 0,
                    'v': [int(round(q*100)) for p in vs for q in p], 't': ts, 'r': [outline + [outline[0]]],

@@ -141,15 +141,12 @@ def add_d10():
             C.append(col)
     r = [at(u, v, -.05) for u, v in ((u0, vf), (u1, vf), (u1, vb), (u0, vb))]
     tri([r[0], r[1], r[2]], 0); tri([r[0], r[2], r[3]], 0)
-    for uc in (u1 - .1,):                       # one post at the open front corner
-        q = [at(uc + du, vf - .1 + dv) for du, dv in ((-.08, -.08), (.08, -.08), (.08, .08), (-.08, .08))]
-        for i in range(4):
-            a, c2 = q[i], q[(i+1) % 4]
-            lo_a, lo_c = a[:2] + [0], c2[:2] + [0]
-            hi_a, hi_c = a[:2] + [zf - .05], c2[:2] + [zf - .05]
-            tri([lo_a, lo_c, hi_c], 4 if len(PAL_HINT) > 4 else 1); tri([lo_a, hi_c, hi_a], 4 if len(PAL_HINT) > 4 else 1)
+    # solid base under the porch roof, like the other porches (and printable): walls down to the ground
+    g = [(u0, vb), (u1, vb), (u1, vf), (u0, vf)]
+    for (ua, va), (ub, vb_) in zip(g, g[1:] + g[:1]):
+        ta, tb = at(ua, va, -.06), at(ub, vb_, -.06)
+        tri([ta[:2] + [0], tb[:2] + [0], tb], 1); tri([ta[:2] + [0], tb, ta], 1)
     print('D10: new porch for Unit 5,', sec['a'], 'sq ft')
-PAL_HINT = []
 add_d10()
 
 # B3 (Unit 2) is seen through a tree in IMG_0133 and IMG_0134.

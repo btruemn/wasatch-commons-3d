@@ -115,7 +115,7 @@ const G=s=>mode==='u'?s.un:s.b,list=()=>mode==='u'?U:B;
 const uh=u=>/^\d/.test(u.k)?'unit-'+u.k.split(' ')[0]:u.k.toLowerCase().replace(' ','-');
 const uname=u=>/&/.test(u.k)?'Units '+u.k:/^\d/.test(u.k)?'Unit '+u.k:u.k;
 
-const VER='a7d2e915',DATA='model.json?v=a7d2e915'; // VER must match v in model.json; mksite.py sets both
+const VER='b3e6f018',DATA='model.json?v=b3e6f018'; // VER must match v in model.json; mksite.py sets both
 async function start(){
  if(!T||!T.OrbitControls)throw Error('lib');
  let d;for(const c of['no-cache','reload']){const r=await fetch(DATA,{cache:c});if(!r.ok)throw Error('data');d=await r.json();if(d[d.length-1].v===VER)break} // an old saved copy of the data is fetched again
@@ -193,7 +193,7 @@ function build(){
    if(s.k==='deck')deck(s);
    const g=new T.BufferGeometry();const w=[];for(let i=0;i<s.v.length;i+=3)w.push(s.v[i]/100,s.v[i+2]/100,-s.v[i+1]/100);
    g.setAttribute('position',new T.Float32BufferAttribute(w,3));g.setIndex(s.t);g.computeVertexNormals();
-   const m=s.mesh=new T.Mesh(g,new T.MeshLambertMaterial({color:LC(s.col),side:T.DoubleSide,...(s.k==='glass'?{transparent:true,opacity:.55,depthWrite:false}:{})}));m.receiveShadow=true;m.userData.s=s;sc.add(m);secs.push(m);
+   const m=s.mesh=new T.Mesh(g,new T.MeshLambertMaterial({color:LC(s.col),side:T.DoubleSide,...(s.k==='glass'?{transparent:true,opacity:.55,depthWrite:false}:{})}));m.receiveShadow=true;m.userData.s=s;if(s.k==='glass')m.renderOrder=1;sc.add(m);secs.push(m);
    const N=new T.Vector3().fromBufferAttribute(g.attributes.normal,0);if(N.y<0)N.negate();
    const e=[],ix=[];for(const r of s.r)for(let i=0;i<r.length-1;i++){const a=P(...r[i]),q=P(...r[i+1]),d=q.clone().sub(a).normalize(),k=N.clone().cross(d).multiplyScalar(.075),x=d.multiplyScalar(.07),j=e.length/3;
      for(const p of[a.clone().sub(x).sub(k),q.clone().add(x).sub(k),q.clone().add(x).add(k),a.clone().sub(x).add(k)])e.push(p.x,p.y,p.z);ix.push(j,j+1,j+2,j,j+2,j+3)}
@@ -201,7 +201,7 @@ function build(){
    const asp=.62*s.id.length+.1,H=160,W=Math.round(H*asp);
    const tx=text(s.id,W,H,x=>{x.font='800 150px Overpass,system-ui,sans-serif';x.textAlign='center';x.textBaseline='alphabetic';const k=Math.min(1,(W-14)/x.measureText(s.id).width);x.translate(W/2,H*.5+52);x.scale(k,1);x.lineJoin='round';x.lineWidth=16;x.strokeStyle='rgba(255,246,230,.9)';x.strokeText(s.id,0,0);x.fillStyle='#1c1410';x.fillText(s.id,0,0)});
    const lg=new T.BufferGeometry();lg.setAttribute('position',new T.Float32BufferAttribute(s.l.flatMap(q=>[q[0],q[2],-q[1]]),3));lg.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));lg.setIndex([0,1,2,0,2,3]);
-   const lm=new T.Mesh(lg,new T.MeshBasicMaterial({map:tx,transparent:true,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));lm.up2=P(...s.l[3]).sub(P(...s.l[0])).normalize();lm.flip=false;if(s.lc){lm.dk=s.lc;lm.dz=s.l[0][2];lm.k=0}sc.add(lm);labs.push(lm);
+   const lm=new T.Mesh(lg,new T.MeshBasicMaterial({map:tx,transparent:true,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));lm.renderOrder=3;lm.up2=P(...s.l[3]).sub(P(...s.l[0])).normalize();lm.flip=false;if(s.lc){lm.dk=s.lc;lm.dz=s.l[0][2];lm.k=0}sc.add(lm);labs.push(lm);
   }
   pin(b,'#b3261e','b');
  }

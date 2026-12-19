@@ -17,13 +17,19 @@ K = (4.73 - 2.68) / 6.0                        # N14 rise per metre
 def pt(a, dd, lift=0.0):
     return [round(O[0] + A[0]*a + D[0]*dd, 2), round(O[1] + A[1]*a + D[1]*dd, 2), round(ZT - K*dd + lift, 2)]
 a0, a1, d0, d1 = 1.95, 3.45, 0.0, 2.0
-ring = [pt(a0, d0), pt(a0, d1), pt(a1, d1), pt(a1, d0)]
+# A cut-out well: its floor sits DEEP below the N14 shingles at the step and slopes
+# gently out to meet them at the lower edge (ground photo IMG_0126).
+DEEP = 0.45
+def fl(a, dd, lift=0.0):              # point on the well floor
+    x, y, z = pt(a, dd); return [x, y, round(z - DEEP*(1 - dd/d1) + lift, 2)]
+ring = [fl(a0, d0), fl(a0, d1), fl(a1, d1), fl(a1, d0)]
 s['r'] = [ring + [ring[0]]]
 s['v'] = [round(c*100) for p in ring for c in p]
 s['t'] = [0, 1, 2, 0, 2, 3]
-s['a'] = round((a1-a0)*(d1-d0)*math.hypot(1, K) * 10.7639)
+s['s'] = round(12*(K*(d1-d0) - DEEP)/(d1-d0), 1)
+s['a'] = round((a1-a0)*(d1-d0)*math.hypot(1, s['s']/12) * 10.7639)
 am, dm, w, h = (a0+a1)/2, (d0+d1)/2, 1.2, 0.62
-s['l'] = [pt(am+w/2, dm+h/2, .03), pt(am-w/2, dm+h/2, .03), pt(am-w/2, dm-h/2, .03), pt(am+w/2, dm-h/2, .03)]
+s['l'] = [fl(am+w/2, dm+h/2, .03), fl(am-w/2, dm+h/2, .03), fl(am-w/2, dm-h/2, .03), fl(am+w/2, dm-h/2, .03)]
 
 n14 = next(x for x in b['s'] if x['id'] == 'N14')
 n14['r'] = n14['r'][:1]   # its old hole for N13 (fix_labels cuts the new one)
@@ -37,5 +43,43 @@ assert len(drop) <= 12, drop  # the slab: top and sides
 keep = [i for i in range(len(F)//3) if i not in drop]
 b['f'] = [F[i*3+k] for i in keep for k in range(3)]
 b['c'] = [b['c'][i] for i in keep]
+# Cut the well out of the body's roof under N14 and add its floor and three stucco walls.
+import shapely
+from shapely.geometry import Polygon
+from shapely.ops import unary_union
+V = b['v']; F = b['f']
+foot = Polygon([p[:2] for p in ring])
+def z14(x, y):
+    dd = (x-O[0])*D[0] + (y-O[1])*D[1]; return ZT - K*dd - 0.05
+hit = []
+for i in range(len(F)//3):
+    q = face(i)
+    T = Polygon([(p[0]/100, p[1]/100) for p in q])
+    if T.area > .01 and T.intersection(foot).area > .01 and all(abs(p[2]/100 - z14(p[0]/100, p[1]/100)) < .12 for p in q):
+        hit.append(i)
+roofcol = b['c'][hit[0]]
+rest = unary_union([Polygon([(p[0]/100, p[1]/100) for p in face(i)]) for i in hit]).difference(foot)
+tris = []
+for g in (rest.geoms if rest.geom_type == 'MultiPolygon' else [rest]):
+    for t in shapely.constrained_delaunay_triangles(g).geoms:
+        if t.within(g.buffer(1e-6)): tris.append(([(x, y, z14(x, y)) for x, y in list(t.exterior.coords)[:3]], roofcol))
+fz = lambda a, dd: fl(a, dd, -.05)
+def quad(p, q, r, u, col): tris.extend([([p, q, r], col), ([p, r, u], col)])
+quad(fz(a0, d0), fz(a0, d1), fz(a1, d1), fz(a1, d0), roofcol)
+wall = 1
+top = lambda a, dd: (*pt(a, dd)[:2], z14(*pt(a, dd)[:2]))
+quad(fz(a0, d0), fz(a1, d0), top(a1, d0), top(a0, d0), wall)        # back wall at the step
+tris.append(([fz(a0, d0), top(a0, d0), fz(a0, d1)], wall))           # side walls, tapering out
+tris.append(([fz(a1, d0), fz(a1, d1), top(a1, d0)], wall))
+tris += [(pts[::-1], col) for pts, col in tris if col == wall]   # walls seen from either side
+keep = [i for i in range(len(F)//3) if i not in hit]
+nf, nc = [F[i*3+k] for i in keep for k in range(3)], [b['c'][i] for i in keep]
+for pts, col in tris:
+    for p in pts:
+        V.extend(int(round(c*100)) for c in p); nf.append(len(V)//3 - 1)
+    nc.append(col)
+b['v'], b['f'], b['c'] = V, nf, nc
+print('well: replaced', len(hit), 'body faces with', len(tris))
+
 P.write_text('[\n' + ',\n'.join(json.dumps(x, separators=(',', ':')) for x in d) + '\n]\n')
 print('N13', s['a'], 'sqft; removed faces', drop)

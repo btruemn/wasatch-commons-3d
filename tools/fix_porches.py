@@ -24,7 +24,7 @@ SW = 2.7
 N_, S_, E_, W_ = (0, 1), (0, -1), (1, 0), (-1, 0)
 PORCHES = [('L', 'L1', 'L3', SW, E_, N_), ('L', 'L2', 'L5', SW, E_, N_), ('L', 'L4', 'L8', SW, E_, N_),
            ('L', 'L7', 'L11', SW, E_, N_), ('M', 'M1', 'M3', SW, E_, N_), ('M', 'M2', 'M4', SW, E_, N_),
-           ('J', 'J7', 'J8', SW, E_, S_), ('J', 'J11', 'J12', SW, E_, S_),
+           ('J', 'J7', 'J8', SW, E_, S_), ('J', 'J11', 'J12', SW, E_, S_), ('J', 'J9', 'J10', SW, E_, S_),
            ('E', 'E1', 'E2', SW, S_, W_)]
 SEEN = {'L1', 'J11', 'J12', 'E1'}          # were marked estimated; the photos now show them
 
@@ -116,7 +116,9 @@ for bk, pid, uid, sw, U, Vv in PORCHES:
     b['f'], b['c'] = nf, nc
     print(f'{pid}: strip {sw} x {SD} m added, {uid} cut back, {cut} body faces clipped; {pid} now {ps["a"]} sq ft')
 # Units 5 and 6 (IMG_0130): D3 and D5 already have this porch shape, now seen through the tree.
-for s in next(x for x in d if x.get('k') == 'D')['s']:
-    if s['id'] in ('D3', 'D5'): s['n'] = 0
+# B3 (Unit 2) is seen through a tree in IMG_0133 and IMG_0134.
+for b in d[:-1]:
+    for s in b['s']:
+        if s['id'] in ('D3', 'D5', 'B3'): s['n'] = 0
 
 P.write_text('[\n' + ',\n'.join(json.dumps(x, separators=(',', ':')) for x in d) + '\n]\n')

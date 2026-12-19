@@ -196,48 +196,53 @@ if not any(x['id'] == 'C11' for x in c['s']):
                    'l': [P3(tm-w/2, nm+h/2, lz(nm+h/2)), P3(tm+w/2, nm+h/2, lz(nm+h/2)), P3(tm+w/2, nm-h/2, lz(nm-h/2)), P3(tm-w/2, nm-h/2, lz(nm-h/2))], 'm': .6})
     print('C11: greenhouse glass for Unit 4, removed', len(gone), 'mesh faces')
 
-# N9 doesn't stick out in front of N5 (Ben, IMG_0144): the lower roof N2 runs on up to the
-# two-storey wall there. Cut that triangle out of N9, extend N2 over it, and put a wall between.
+# The junction between the lower roof N2 and the upper block (N4, N5, N9) at the Common House
+# (Ben, IMG_0144). The mesh had stray slivers and a wedge of roof between the levels, where
+# there is only wall. Clear them and put in two clean stucco walls, in the building's frame:
+#   u along the building (NE), v across it (NW).
+#  - at u = -70.7, from N2 up to N5's eave and N9's edge (v 16.9 to 24.2)
+#  - at v = 18.8, the clerestory wall from N2's top edge up to N4 (u -70.7 to -60.7)
+import numpy as np
+RT = 1/math.sqrt(2)
+fr = lambda x, y: ((x + y)*RT, (y - x)*RT)
+to = lambda u, v: ((u - v)*RT, (u + v)*RT)
 def _plane(r):
     A = np.array([[p[0], p[1], 1] for p in r]); Z = np.array([p[2] for p in r])
     a_, b_, c_ = np.linalg.lstsq(A, Z, rcond=None)[0]; return lambda x, y: a_*x + b_*y + c_
-def _resurf(sec, poly, zf):
-    ex = []
-    for tr_ in shapely.constrained_delaunay_triangles(poly).geoms:
-        if tr_.within(poly.buffer(1e-6)): ex += list(tr_.exterior.coords)[:3]
-    sec['v'] = [int(round(q*100)) for x, y in ex for q in (x, y, zf(x, y))]; sec['t'] = list(range(len(ex)))
-    sec['r'] = [[[round(x, 2), round(y, 2), round(zf(x, y), 2)] for x, y in poly.exterior.coords]]
-n9 = next(x for x in b['s'] if x['id'] == 'N9'); n2 = next(x for x in b['s'] if x['id'] == 'N2')
-Ta, Tb, Tc = (-65.17, -38.82), (-65.34, -34.71), (-61.94, -38.07)
-R = Polygon([Ta, Tb, Tc])
-z9, z2 = _plane(n9['r'][0]), _plane(n2['r'][0])
-P9 = Polygon([p[:2] for p in n9['r'][0]]).difference(R.buffer(.01, join_style=2)).simplify(.01)
-if P9.geom_type == 'MultiPolygon': P9 = max(P9.geoms, key=lambda g: g.area)
-o9 = Polygon([p[:2] for p in n9['r'][0]]).area; n9a = n9['a']; _resurf(n9, P9, z9); n9['a'] = round(n9a*P9.area/o9)
-P2 = Polygon([p[:2] for p in n2['r'][0]]).union(R.buffer(.01, join_style=2)).buffer(.02, join_style=2).buffer(-.02, join_style=2).simplify(.02)
-if P2.geom_type == 'MultiPolygon': P2 = max(P2.geoms, key=lambda g: g.area)
-o2 = Polygon([p[:2] for p in n2['r'][0]]).area; n2a = n2['a']; _resurf(n2, P2, z2); n2['a'] = round(n2a*P2.area/o2)
+S_ = {x['id']: x for x in b['s']}
+z2, z4, z5, z9 = (_plane(S_[k]['r'][0]) for k in ('N2', 'N4', 'N5', 'N9'))
 V, F = b['v'], b['f']
-inner = R.buffer(-.03)
+def cen(i):
+    q = [[c/100 for c in V[F[i*3+k]*3:F[i*3+k]*3+3]] for k in range(3)]
+    return [sum(p[j] for p in q)/3 for j in range(3)], q
 drop = set()
 for i in range(len(F)//3):
-    q = [[c/100 for c in V[F[i*3+k]*3:F[i*3+k]*3+3]] for k in range(3)]
-    cx, cy, cz = (sum(p[j] for p in q)/3 for j in range(3))
-    if inner.contains(Point(cx, cy)) and cz > z2(cx, cy) - .1: drop.add(i)
+    (cx, cy, cz), q = cen(i)
+    u, v = fr(cx, cy)
+    if -71.0 < u < -69.6 and 16.9 < v < 24.6 and cz > z2(cx, cy) + .05 and cz < 5.6 + .5*(24.2 - v) - .1:
+        drop.add(i)
+    if -70.7 < u < -60.7 and 18.4 < v < 19.2 and z2(cx, cy) + .05 < cz < 6.5:
+        drop.add(i)
 keep = [i for i in range(len(F)//3) if i not in drop]
 nf, nc = [F[i*3+k] for i in keep for k in range(3)], [b['c'][i] for i in keep]
-def put(tri, col):
+def put(tri, col=1):
     for t in (tri, tri[::-1]):
         for p in t:
             V.extend(int(round(q*100)) for q in p); nf.append(len(V)//3 - 1)
         nc.append(col)
-lo = lambda P_: [P_[0], P_[1], z2(*P_) - .05]
-hi = lambda P_: [P_[0], P_[1], z9(*P_)]
-put([lo(Ta), lo(Tb), lo(Tc)], 0)
-for e0, e1 in ((Ta, Tc), (Ta, Tb)):
-    put([lo(e0), lo(e1), hi(e1)], 1); put([lo(e0), hi(e1), hi(e0)], 1)
+def wall(u0, v0, u1, v1, top):
+    pts = np.linspace(0, 1, 8)
+    for a_, b_ in zip(pts, pts[1:]):
+        P0, P1 = to(u0 + (u1-u0)*a_, v0 + (v1-v0)*a_), to(u0 + (u1-u0)*b_, v0 + (v1-v0)*b_)
+        lo0, lo1 = [*P0, z2(*P0) - .05], [*P1, z2(*P1) - .05]
+        hi0, hi1 = [*P0, top(*P0)], [*P1, top(*P1)]
+        put([lo0, lo1, hi1]); put([lo0, hi1, hi0])
+uE = -70.72
+wall(uE, 16.9, uE, 21.62, z9)                         # under N9's edge
+wall(uE, 21.62, uE, 24.15, lambda x, y: z5(x, y))     # under N5's eave
+wall(-70.72, 18.8, -60.7, 18.8, lambda x, y: z4(x, y) - .02)   # clerestory wall to N4
 b['f'], b['c'] = nf, nc
-print('N9 cut back in front of N5; N2 runs up to the wall (removed', len(drop), 'faces)')
+print('N2/N5/N9 junction: removed', len(drop), 'stray faces, added clean walls')
 
 P.write_text('[\n' + ',\n'.join(json.dumps(x, separators=(',', ':')) for x in d) + '\n]\n')
 print('N13', s['a'], 'sqft; removed faces', drop)

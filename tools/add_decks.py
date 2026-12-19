@@ -127,24 +127,27 @@ for b in d[:-1]:
                (cx+rx*lw/2+upx*lh/2, cy+ry*lw/2+upy*lh/2), (cx-rx*lw/2+upx*lh/2, cy-ry*lw/2+upy*lh/2)]
         zs = z+.04
         ring = [[round(p[0], 2), round(p[1], 2), round(zs, 2)] for p in rect]
-        # Build each side as in the drone photos: stucco wall over the back half, metal railing
-        # over the front half and across the open end. A side that is a tall house wall gets neither.
+        # The angled stucco side walls are already in the body. The railing runs across the open end
+        # and back along each side until it meets the front end of that side's wall.
         ux, uy = (rect[1][0]-rect[0][0])/L, (rect[1][1]-rect[0][1])/L
         nx, ny = (rect[3][0]-rect[0][0])/depth, (rect[3][1]-rect[0][1])/depth
         to = lambda u, w: [round(rect[0][0]+ux*u+nx*w, 2), round(rect[0][1]+uy*u+ny*w, 2)]
-        def house_side(u_in, out):
-            return sum(ray_hits((*to(u_in, depth*t), z+1.8), (out[0]*.6, out[1]*.6, 0), walls) for t in (.3, .6)) >= 1
-        open0 = not house_side(.3, (-ux, -uy)); open1 = not house_side(L-.3, (ux, uy))
-        half = depth*.5
-        rail = ([to(.04, half)] if open0 else []) + [to(.04, .04), to(L-.04, .04)] + ([to(L-.04, half)] if open1 else [])
-        wall = ([to(.075, half)+to(.075, depth-.02)] if open0 else []) + ([to(L-.075, half)+to(L-.075, depth-.02)] if open1 else [])
-        # flatten the old parapet pieces that stood on the deck: any body vertex over the deck,
-        # between the floor and railing height, is lowered onto the floor
+        par = []
         for k in range(len(V)//3):
             vx, vy, vz = V[k*3]/100, V[k*3+1]/100, V[k*3+2]/100
-            if not z+.02 < vz < z+1.7: continue
+            if not z+.3 < vz < z+1.7: continue
             u = (vx-rect[0][0])*ux+(vy-rect[0][1])*uy; w = (vx-rect[0][0])*nx+(vy-rect[0][1])*ny
-            if -.35 < u < L+.35 and -.35 < w < depth-.08: V[k*3+2] = int(round(z*100)); flat += 1
+            if -.3 < u < L+.3 and -.3 < w < depth-.05: par.append((u, w))
+        def leg(left):
+            side = [(u, w) for u, w in par if (u < L/2) == left]
+            if not side: return []
+            u, w = min(side, key=lambda q: q[1])
+            ue = .04 if left else L-.04
+            u = min(max(u, .04), L-.04); w = max(w, .04)
+            return [to(u, w), to(ue, w)] if .08 < abs(u-ue) < .6 else [to(ue, w)]
+        lft, rgt = leg(True), leg(False)
+        rail = lft + [to(.04, .04), to(L-.04, .04)] + rgt[::-1]
+        wall = []
         b['s'].append({
             'id': sid, 'k': 'deck', 'u': unit, 'a': int(round(area*10.7639/5)*5), 's': None, 'd': face, 'n': 0, 'c': 0,
             'v': [int(round(q*100)) for p in ring for q in p], 't': [0, 1, 2, 0, 2, 3],
@@ -152,8 +155,7 @@ for b in d[:-1]:
             'rail': rail, 'wall': wall, 'z': round(z, 2),
         })
         n += 1
-        print(f"{b['k']}: {sid:9} {area*10.764:5.0f} sq ft, open end faces {face}, deck sides {int(open0)+int(open1)}")
-    if flat: print(f"  {b['k']}: lowered {flat} old parapet points onto the deck floors")
+        print(f"{b['k']}: {sid:9} {area*10.764:5.0f} sq ft, open end faces {face}, railing legs {len(lft)>0}/{len(rgt)>0}")
 d[-1]['decks'] = n
 PATH.write_text('[\n' + ',\n'.join(json.dumps(x, separators=(',', ':')) for x in d) + '\n]\n')
 print(n, 'decks')

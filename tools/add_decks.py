@@ -7,6 +7,9 @@ side is open (no wall above that edge), and stores:
 Run it again after regenerating model.json:  python3 tools/add_decks.py
 """
 import json, math, sys, pathlib
+import shapely
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import unary_union, polygonize
 
 PATH = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).parent.parent / 'roofs' / 'model.json')
 UNIT_FIX = {}
@@ -127,35 +130,51 @@ for b in d[:-1]:
                (cx+rx*lw/2+upx*lh/2, cy+ry*lw/2+upy*lh/2), (cx-rx*lw/2+upx*lh/2, cy-ry*lw/2+upy*lh/2)]
         zs = z+.04
         ring = [[round(p[0], 2), round(p[1], 2), round(zs, 2)] for p in rect]
-        # The angled stucco side walls are already in the body. The railing runs across the open end
-        # and back along each side until it meets the front end of that side's wall.
-        ux, uy = (rect[1][0]-rect[0][0])/L, (rect[1][1]-rect[0][1])/L
-        nx, ny = (rect[3][0]-rect[0][0])/depth, (rect[3][1]-rect[0][1])/depth
-        to = lambda u, w: [round(rect[0][0]+ux*u+nx*w, 2), round(rect[0][1]+uy*u+ny*w, 2)]
-        par = []
-        for k in range(len(V)//3):
-            vx, vy, vz = V[k*3]/100, V[k*3+1]/100, V[k*3+2]/100
-            if not z+.3 < vz < z+1.7: continue
-            u = (vx-rect[0][0])*ux+(vy-rect[0][1])*uy; w = (vx-rect[0][0])*nx+(vy-rect[0][1])*ny
-            if -.3 < u < L+.3 and -.3 < w < depth-.05: par.append((u, w))
-        def leg(left):
-            side = [(u, w) for u, w in par if (u < L/2) == left]
-            if not side: return []
-            u, w = min(side, key=lambda q: q[1])
-            ue = .04 if left else L-.04
-            u = min(max(u, .04), L-.04); w = max(w, .04)
-            return [to(u, w), to(ue, w)] if .08 < abs(u-ue) < .6 else [to(ue, w)]
-        lft, rgt = leg(True), leg(False)
-        rail = lft + [to(.04, .04), to(L-.04, .04)] + rgt[::-1]
-        wall = []
+        # The deck outline is the floor itself, which follows the walls of the floor below
+        # (not the bounding box). A railing goes on each outline edge that has no stucco wall
+        # beside it and isn't against the house.
+        poly = unary_union([Polygon([(v[0], v[1]) for v in t]).buffer(.005) for t in g['t']]).buffer(-.005)
+        if poly.geom_type != 'Polygon': poly = max(poly.geoms, key=lambda x: x.area)
+        poly = shapely.geometry.polygon.orient(Polygon(poly.exterior).simplify(.04), 1)
+        area = poly.area
+        ring2 = list(poly.exterior.coords)[:-1]
+        rails = []
+        for i in range(len(ring2)):
+            p1, p2 = ring2[i], ring2[(i+1) % len(ring2)]
+            ex2, ey2 = p2[0]-p1[0], p2[1]-p1[1]; l2 = math.hypot(ex2, ey2)
+            if l2 < .15: continue
+            ox2, oy2 = ey2/l2, -ex2/l2  # outward for a counter-clockwise ring
+            blocked = 0
+            for f in (.2, .5, .8):
+                sx, sy = p1[0]+ex2*f-ox2*.35, p1[1]+ey2*f-oy2*.35
+                for h in (.3, 1.8):
+                    if ray_hits((sx, sy, z+h), (ox2*.8, oy2*.8, 0), walls): blocked += 1; break
+            if blocked <= 1:
+                rails.append([round(p1[0], 2), round(p1[1], 2), round(p2[0], 2), round(p2[1], 2)])
+        if not rails:  # walled all round in the model: railing on every outline edge facing the open end
+            for i in range(len(ring2)):
+                p1, p2 = ring2[i], ring2[(i+1) % len(ring2)]
+                ex2, ey2 = p2[0]-p1[0], p2[1]-p1[1]; l2 = math.hypot(ex2, ey2)
+                if l2 < .3 or (ey2/l2)*ox+(-ex2/l2)*oy < .7: continue
+                rails.append([round(p1[0], 2), round(p1[1], 2), round(p2[0], 2), round(p2[1], 2)])
+        tris = [t for t in shapely.constrained_delaunay_triangles(poly).geoms]
+        verts = []; tix = []
+        for t in tris:
+            for c in list(t.exterior.coords)[:3]:
+                k = next((i for i, v in enumerate(verts) if abs(v[0]-c[0]) < 1e-6 and abs(v[1]-c[1]) < 1e-6), None)
+                if k is None: verts.append(c); k = len(verts)-1
+                tix.append(k)
+        ring = [[round(v[0], 2), round(v[1], 2), round(zs, 2)] for v in verts]
+        outline = [[round(v[0], 2), round(v[1], 2), round(zs, 2)] for v in ring2]
+        rail = []; wall = []
         b['s'].append({
             'id': sid, 'k': 'deck', 'u': unit, 'a': int(round(area*10.7639/5)*5), 's': None, 'd': face, 'n': 0, 'c': 0,
-            'v': [int(round(q*100)) for p in ring for q in p], 't': [0, 1, 2, 0, 2, 3],
-            'r': [ring+[ring[0]]], 'l': [[round(p[0], 3), round(p[1], 3), round(zl, 3)] for p in lab], 'm': 0,
-            'rail': rail, 'wall': wall, 'z': round(z, 2),
+            'v': [int(round(q*100)) for p in ring for q in p], 't': tix,
+            'r': [outline+[outline[0]]], 'l': [[round(p[0], 3), round(p[1], 3), round(zl, 3)] for p in lab], 'm': 0,
+            'rails': rails, 'z': round(z, 2),
         })
         n += 1
-        print(f"{b['k']}: {sid:9} {area*10.764:5.0f} sq ft, open end faces {face}, railing legs {len(lft)>0}/{len(rgt)>0}")
+        print(f"{b['k']}: {sid:9} {area*10.764:5.0f} sq ft, open end faces {face}, {len(rails)} railing runs, outline {len(ring2)} corners")
 d[-1]['decks'] = n
 PATH.write_text('[\n' + ',\n'.join(json.dumps(x, separators=(',', ':')) for x in d) + '\n]\n')
 print(n, 'decks')

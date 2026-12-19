@@ -115,7 +115,7 @@ const G=s=>mode==='u'?s.un:s.b,list=()=>mode==='u'?U:B;
 const uh=u=>/^\d/.test(u.k)?'unit-'+u.k.split(' ')[0]:u.k.toLowerCase().replace(' ','-');
 const uname=u=>/&/.test(u.k)?'Units '+u.k:/^\d/.test(u.k)?'Unit '+u.k:u.k;
 
-const VER='2c6a9d31',DATA='model.json?v=2c6a9d31'; // VER must match v in model.json; mksite.py sets both
+const VER='7e3a1c58',DATA='model.json?v=7e3a1c58'; // VER must match v in model.json; mksite.py sets both
 async function start(){
  if(!T||!T.OrbitControls)throw Error('lib');
  let d;for(const c of['no-cache','reload']){const r=await fetch(DATA,{cache:c});if(!r.ok)throw Error('data');d=await r.json();if(d[d.length-1].v===VER)break} // an old saved copy of the data is fetched again
@@ -136,14 +136,12 @@ function pin(g,col,m){ // floating tag: round for a letter, pill for a unit
  const F='800 78px Overpass,system-ui,sans-serif',q=document.createElement('canvas').getContext('2d');q.font=F;const W=Math.max(128,Math.ceil(q.measureText(g.k).width)+64);
  const tx=text(g.k,W,128,x=>{x.fillStyle=col;x.beginPath();x.arc(64,64,58,Math.PI/2,Math.PI*1.5);x.arc(W-64,64,58,Math.PI*1.5,Math.PI/2);x.closePath();x.fill();x.lineWidth=7;x.strokeStyle='#fff';x.stroke();x.fillStyle='#fff';x.font=F;x.textAlign='center';x.fillText(g.k,W/2,92)});
  const p=new T.Sprite(new T.SpriteMaterial({map:tx,sizeAttenuation:false,depthTest:false,transparent:true}));p.position.copy(P(g.px??g.x,g.py??g.y,(g.ph??g.h)+(m==='u'?1.6:3.2)));p.renderOrder=9;p.userData={b:g,m,w:W/128};sc.add(p);pins.push(p)}
-function deck(s){ // as in the photos: stucco side walls over the back half, metal railing over the front half and the open end
- const z=s.z,c='#c3c8cd',pc='#a9afb6',r=s.rail;
- for(const[a,b,e,f]of s.wall||[]){const l=Math.hypot(e-a,f-b),g=Math.atan2(f-b,e-a)*180/Math.PI;boxAt((a+e)/2,(b+f)/2,z,z+1.05,l,.15,g,'#eadfc6');boxAt((a+e)/2,(b+f)/2,z+1.05,z+1.09,l+.02,.2,g,'#b9bec4')}
- for(let i=0;i<r.length-1;i++){const[x0,y0]=r[i],[x1,y1]=r[i+1],L=Math.hypot(x1-x0,y1-y0);if(L<.05)continue;const g=Math.atan2(y1-y0,x1-x0)*180/Math.PI;
+function deck(s){ // metal railing (horizontal bars) on each open edge of the deck; the stucco walls are in the building
+ const z=s.z,c='#c3c8cd',pc='#a9afb6';
+ for(const[x0,y0,x1,y1]of s.rails||[]){const L=Math.hypot(x1-x0,y1-y0),g=Math.atan2(y1-y0,x1-x0)*180/Math.PI;
   boxAt((x0+x1)/2,(y0+y1)/2,z+.99,z+1.05,L+.06,.07,g,c);
   for(const h of[.17,.33,.49,.65,.81])boxAt((x0+x1)/2,(y0+y1)/2,z+h-.012,z+h+.012,L,.03,g,c);
-  const n=Math.max(1,Math.round(L/1.6));for(let k=1;k<n;k++)boxAt(x0+(x1-x0)*k/n,y0+(y1-y0)*k/n,z,z+1.02,.045,.045,0,pc)}
- for(const[x,y]of r)boxAt(x,y,z,z+1.05,.06,.06,0,pc)}
+  const n=Math.max(1,Math.round(L/1.6));for(let k=0;k<=n;k++)boxAt(x0+(x1-x0)*k/n,y0+(y1-y0)*k/n,z,z+1.05,.05,.05,0,pc)}}
 function flat(pts,col,y){ // ribbon or polygon on the ground
  const s=new T.Shape(pts.map(p=>new T.Vector2(p[0],p[1])));
  const m=new T.Mesh(new T.ShapeGeometry(s),new T.MeshLambertMaterial({color:LC(col)}));m.rotation.x=-Math.PI/2;m.position.y=y;m.receiveShadow=true;sc.add(under(m));return m}

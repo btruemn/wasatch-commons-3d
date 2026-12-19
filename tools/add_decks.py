@@ -9,7 +9,8 @@ Run it again after regenerating model.json:  python3 tools/add_decks.py
 import json, math, sys, pathlib
 
 PATH = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).parent.parent / 'roofs' / 'model.json')
-UNIT_FIX = {}  # e.g. {'C': {'4': '3'}} if a deck's unit turns out wrong
+UNIT_FIX = {}
+RAIL_COLOUR = {'21': 'black'}  # the one deck in the photos with a dark railing  # e.g. {'C': {'4': '3'}} if a deck's unit turns out wrong
 DIRS = ['E', 'NE', 'N', 'NW', 'W', 'SW', 'S', 'SE']
 
 
@@ -126,16 +127,32 @@ for b in d[:-1]:
                (cx+rx*lw/2+upx*lh/2, cy+ry*lw/2+upy*lh/2), (cx-rx*lw/2+upx*lh/2, cy-ry*lw/2+upy*lh/2)]
         zs = z+.04
         ring = [[round(p[0], 2), round(p[1], 2), round(zs, 2)] for p in rect]
+        # the railing runs across the open end and back along each side until the stucco wall
+        # rises above it (sampled at railing height), as in the drone photos
+        def free_len(p_front, p_back):
+            sx, sy = p_back[0]-p_front[0], p_back[1]-p_front[1]; SL = math.hypot(sx, sy)
+            nx, ny = sy/SL, -sx/SL
+            if nx*(p_front[0]-cx)+ny*(p_front[1]-cy) < 0: nx, ny = -nx, -ny
+            f = 0.0
+            for k in range(1, 21):
+                t = k/20
+                px, py = p_front[0]+sx*t-nx*.3, p_front[1]+sy*t-ny*.3
+                if ray_hits((px, py, z+.85), (nx*.6, ny*.6, 0), walls): break
+                f = t
+            return min(f, .95)
+        inset = lambda p: (p[0]+(cx-p[0])*.02, p[1]+(cy-p[1])*.02)
+        f0 = free_len(rect[0], rect[3]); f1 = free_len(rect[1], rect[2])
+        pa = inset(rect[0]); pb = inset(rect[1]); p3 = inset(rect[3]); p2 = inset(rect[2])
+        rail = [[pa[0]+(p3[0]-pa[0])*f0, pa[1]+(p3[1]-pa[1])*f0], list(pa), list(pb), [pb[0]+(p2[0]-pb[0])*f1, pb[1]+(p2[1]-pb[1])*f1]]
+        rail = [[round(q, 2) for q in p] for p in rail]
         b['s'].append({
             'id': sid, 'k': 'deck', 'u': unit, 'a': int(round(area*10.7639/5)*5), 's': None, 'd': face, 'n': 0, 'c': 0,
             'v': [int(round(q*100)) for p in ring for q in p], 't': [0, 1, 2, 0, 2, 3],
             'r': [ring+[ring[0]]], 'l': [[round(p[0], 3), round(p[1], 3), round(zl, 3)] for p in lab], 'm': 0,
-            'rail': [[round(a[0], 2), round(a[1], 2)], [round(c[0], 2), round(c[1], 2)], round(z, 2)],
-            # stucco side walls the body mesh is missing: [x0, y0, x1, y1]
-            'wall': [[round(q, 2) for q in (*rect[k], *rect[(k+1) % 4])] for k in side_missing],
+            'rail': rail, 'z': round(z, 2), 'rc': RAIL_COLOUR.get(unit, 'metal'),
         })
         n += 1
-        print(f"{b['k']}: {sid:8} {area*10.764:5.0f} sq ft, open end faces {face}, walls hit per edge {[h for h,_,_ in sorted(open_e,key=lambda x:x[2])]}, adding {len(side_missing)} side wall(s)")
+        print(f"{b['k']}: {sid:9} {area*10.764:5.0f} sq ft, open end faces {face}, railing runs {f0*depth:.1f} m and {f1*depth:.1f} m back along the sides")
 d[-1]['decks'] = n
 PATH.write_text('[\n' + ',\n'.join(json.dumps(x, separators=(',', ':')) for x in d) + '\n]\n')
 print(n, 'decks')

@@ -83,7 +83,7 @@ for b in d[:-1]:
     floors = []
     for j in range(len(F)//3):
         p = pts(j)
-        if C[j] == 3 and max(q[2] for q in p)-min(q[2] for q in p) < .02 and 2 < p[0][2] < 3.3:
+        if C[j] == 3 and max(q[2] for q in p)-min(q[2] for q in p) < .02 and 2 < p[0][2] < 3.5:
             floors.append(p)
     groups = []; flat = 0
     for t in floors:

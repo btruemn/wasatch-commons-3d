@@ -66,7 +66,12 @@ def columns(V, F, xs, ys, up):
             elif w > 0 >= nw: cur.append((zz, top))
             w = nw
         if w > 0: cur.append((0.0, top))  # open bottom: solid down to the ground
-        iv.append(cur)
+        cur.sort()                         # close slits thinner than 15 cm (0.75 mm printed): they're
+        m = []                             # overlapping hand-made faces, and would print as hidden voids
+        for a, bb in cur:
+            if m and a - m[-1][1] < 0.15: m[-1] = (m[-1][0], max(m[-1][1], bb))
+            else: m.append((a, bb))
+        iv.append(m)
     return iv
 
 
@@ -186,13 +191,17 @@ for b in MODEL[:-1]:
     m = m - prism(letter(k, 18), -1, 0.4).translate((x, y, 0))
     raw = m
     for tol in (0.03, 0.02, 0.01, 0.0):
-        m = raw.simplify(tol) if tol else raw; t = tm(m); c = check(t)
+        m = raw.simplify(tol) if tol else raw; t = tm(m); t.merge_vertices()
+        sp = sorted(t.split(only_watertight=False), key=lambda q: -q.volume)
+        cav = [round(q.volume, 3) for q in sp[1:] if q.volume <= 0]   # sealed slivers inside the solid: fill them
+        if len(sp) > 1 and all(q.volume <= 0 for q in sp[1:]): t = sp[0]
+        c = check(t)
         if c['watertight'] and c['bodies'] == 1: break
     bb = t.bounds; t.apply_translation([-(bb[0][0] + bb[1][0]) / 2, -(bb[0][1] + bb[1][1]) / 2, 0])
     t.metadata['name'] = f'Building {k}'
     sc = trimesh.Scene(); sc.units = 'mm'; sc.add_geometry(t, node_name=f'Building_{k}', geom_name=f'Building_{k}')
     sc.export(OUT / '3mf' / f'Building_{k}_1-200.3mf'); t.export(OUT / 'stl' / f'Building_{k}_1-200.stl')
-    c = check(t); c.update(sections_low=miss, filled_m2=filled, tris=len(t.faces), dropped_specks=len(small), floating_zmin_m=floating, simplify_tol=tol)
+    c = check(t); c.update(filled_cavities_mm3=cav, sections_low=miss, filled_m2=filled, tris=len(t.faces), dropped_specks=len(small), floating_zmin_m=floating, simplify_tol=tol)
     report[k] = c; print(k, c, flush=True)
 
 U = Manifold.batch_boolean(site, m3.OpType.Add).scale((S600,) * 3)

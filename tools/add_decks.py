@@ -157,6 +157,21 @@ for b in d[:-1]:
                 ex2, ey2 = p2[0]-p1[0], p2[1]-p1[1]; l2 = math.hypot(ex2, ey2)
                 if l2 < .3 or (ey2/l2)*ox+(-ex2/l2)*oy < .7: continue
                 rails.append([round(p1[0], 2), round(p1[1], 2), round(p2[0], 2), round(p2[1], 2)])
+        # label: largest size that fits in the open floor, clear of the side walls
+        from shapely.ops import polylabel
+        inner = poly.buffer(-.3)
+        if inner.is_empty: inner = poly.buffer(-.1)
+        if inner.geom_type != 'Polygon': inner = max(inner.geoms, key=lambda x: x.area)
+        c0 = polylabel(inner, .02); asp = .62*len(sid)+.1
+        for k in range(40):
+            lw2 = 3.4*(.94**k); lh2 = lw2/asp
+            for dx, dy in [(0, 0)]+[(math.cos(t/8*math.pi)*r, math.sin(t/8*math.pi)*r) for r in (.2, .4, .6) for t in range(16)]:
+                mx, my = c0.x+dx, c0.y+dy
+                q = [(mx-rx*lw2/2-upx*lh2/2, my-ry*lw2/2-upy*lh2/2), (mx+rx*lw2/2-upx*lh2/2, my+ry*lw2/2-upy*lh2/2),
+                     (mx+rx*lw2/2+upx*lh2/2, my+ry*lw2/2+upy*lh2/2), (mx-rx*lw2/2+upx*lh2/2, my-ry*lw2/2+upy*lh2/2)]
+                if inner.contains(Polygon(q)): lab = q; break
+            else: continue
+            break
         tris = [t for t in shapely.constrained_delaunay_triangles(poly).geoms]
         verts = []; tix = []
         for t in tris:

@@ -81,5 +81,21 @@ for pts, col in tris:
 b['v'], b['f'], b['c'] = V, nf, nc
 print('well: replaced', len(hit), 'body faces with', len(tris))
 
+# N8 and N14 are one roof; the line between them is a gutter (Ben). Keep N8, retire N14.
+from shapely.ops import polylabel
+n8 = next(x for x in b['s'] if x['id'] == 'N8')
+U = unary_union([Polygon([p[:2] for p in x['r'][0]]) for x in (n8, n14)]).buffer(.02).buffer(-.02).simplify(.03)
+z8 = lambda x, y: z14(x, y) + .05
+n8['r'] = [[[round(x, 2), round(y, 2), round(z8(x, y), 2)] for x, y in U.exterior.coords]]
+k = len(n8['v'])//3
+n8['v'] = n8['v'] + n14['v']; n8['t'] = n8['t'] + [i + k for i in n14['t']]
+n8['a'] = n8['a'] + n14['a']; n8['al'] = ['N14']
+c = polylabel(U.buffer(-1.2), .05)
+l0 = n8['l']; ux, uy = l0[1][0]-l0[0][0], l0[1][1]-l0[0][1]; vx, vy = l0[3][0]-l0[0][0], l0[3][1]-l0[0][1]
+n8['l'] = [[round(c.x + sx*ux/2 + sy*vx/2, 3), round(c.y + sx*uy/2 + sy*vy/2, 3), 0] for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+for q in n8['l']: q[2] = round(z8(q[0], q[1]) + .03, 3)
+b['s'].remove(n14)
+print('merged N14 into N8:', n8['a'], 'sq ft')
+
 P.write_text('[\n' + ',\n'.join(json.dumps(x, separators=(',', ':')) for x in d) + '\n]\n')
 print('N13', s['a'], 'sqft; removed faces', drop)

@@ -66,10 +66,14 @@ for bk, pid, uid, sw, U, Vv in PORCHES:
     zp, (pa, pb, pc) = plane(ps['r'][0]); zu, _ = plane(us['r'][0])
     lu = [loc(p[0], p[1]) for p in ps['r'][0]]
     ue, vf = max(q[0] for q in lu), max(q[1] for q in lu)   # block-side edge and front eave of the porch
-    # the strip reaches back to the porch's own back wall, so the upper roof above has one
-    # straight front edge across porch and strip (Ben: the upper roofs step only once)
-    vback = min(q[1] for q in lu if abs(q[0] - ue) < .15)
-    u0, u1, v0 = ue, ue + sw, vback
+    # The porch stays L-shaped: the deep part at the door plus a shallow strip (SD deep) along
+    # the front. The strip runs the whole width of the upper block's forward part, so the upper
+    # roof is cut back to one straight front edge behind it (Ben: the upper roofs step only once,
+    # and the porches keep their small L).
+    lup = [loc(p[0], p[1]) for p in us['r'][0]]
+    fwd = [q[0] for q in lup if q[1] > vf - SD + .3 and q[0] > ue - .2]
+    u0, u1, v0 = ue, max(fwd) if fwd else ue + sw, vf - SD
+    sw = u1 - u0
     strip = lbox(u0 - .05, v0, u1, vf)          # overlap a little: porch edges are not quite square
     Pp = Polygon([p[:2] for p in ps['r'][0]]).union(strip.buffer(.005, join_style=2)).simplify(.01)
     old = ps['a']; resurface(ps, Pp, zp)

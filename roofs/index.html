@@ -115,7 +115,7 @@ const G=s=>mode==='u'?s.un:s.b,list=()=>mode==='u'?U:B;
 const uh=u=>/^\d/.test(u.k)?'unit-'+u.k.split(' ')[0]:u.k.toLowerCase().replace(' ','-');
 const uname=u=>/&/.test(u.k)?'Units '+u.k:/^\d/.test(u.k)?'Unit '+u.k:u.k;
 
-const VER='187d070b',DATA='model.json?v=187d070b'; // VER must match v in model.json; mksite.py sets both
+const VER='05a0358e',DATA='model.json?v=05a0358e'; // VER must match v in model.json; mksite.py sets both
 async function start(){
  if(!T||!T.OrbitControls)throw Error('lib');
  let d;for(const c of['no-cache','reload']){const r=await fetch(DATA,{cache:c});if(!r.ok)throw Error('data');d=await r.json();if(d[d.length-1].v===VER)break} // an old saved copy of the data is fetched again
@@ -187,7 +187,7 @@ function build(){
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));g.computeVertexNormals();
   const m=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true}));m.castShadow=m.receiveShadow=true;m.userData.b=b;sc.add(m);bodies.push(m);
   b.b.forEach(q=>{const x=boxAt(q[0],q[1],q[2],q[3],q[4],q[5],q[6],'#f4f3ee');x.userData.b=b;bodies.push(x)});
-  b.p.forEach(q=>quad(q.p,q.t==='solar'?'#25406b':'#5d5149'));
+  b.p.forEach(q=>{const m=quad(q.p,q.t==='solar'?'#25406b':'#5d5149',.05);m.material.polygonOffset=true;m.material.polygonOffsetFactor=-2;m.material.polygonOffsetUnits=-8});
   for(const s of b.s){
    s.b=b;byId[s.id.toUpperCase().replace(/[^A-Z0-9]/g,'')]=s;(s.al||[]).forEach(x=>byId[x]=s);s.col=s.n===1?EST:s.k==='deck'?DECK:s.k==='glass'?GLASS:TINT[s.c];
    if(s.k==='deck')deck(s);

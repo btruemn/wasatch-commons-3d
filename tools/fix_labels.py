@@ -89,6 +89,33 @@ for b in d[:-1]:
         s['l'] = [[p[0], p[1], round(p[2]+dz, 3)] for p in s['l']]
         moved.append(f"{s['id']} lifted {dz*100:.0f} cm")
 
+# A label left partly outside its own section (L3, M3 and the other upper roofs were cut back
+# for the porch strips) is refitted, at the same angle, inside the section.
+for b in d[:-1]:
+    for s in b['s']:
+        if s.get('k') in ('deck', 'glass'): continue
+        ring = s['r'][0]; P = Polygon([(p[0], p[1]) for p in ring]).buffer(0)
+        l = s['l']; lab = Polygon([(p[0], p[1]) for p in l])
+        if lab.intersection(P).area >= lab.area*.97: continue
+        free = P.buffer(-.12)
+        if free.is_empty: continue
+        if free.geom_type != 'Polygon': free = max(free.geoms, key=lambda g: g.area)
+        W = math.dist(l[0][:2], l[1][:2]); H = math.dist(l[0][:2], l[3][:2])
+        rx, ry = (l[1][0]-l[0][0])/W, (l[1][1]-l[0][1])/W; ux, uy = (l[3][0]-l[0][0])/H, (l[3][1]-l[0][1])/H
+        c0 = polylabel(free, .02); z = plane(ring); done = None
+        for k in range(40):
+            w, h = W*.95**k, H*.95**k
+            for dx, dy in [(0, 0)]+[(math.cos(t/8*math.pi)*r, math.sin(t/8*math.pi)*r) for r in (.15, .3, .5, .8) for t in range(16)]:
+                mx, my = c0.x+dx, c0.y+dy
+                q = [(mx-rx*w/2-ux*h/2, my-ry*w/2-uy*h/2), (mx+rx*w/2-ux*h/2, my+ry*w/2-uy*h/2),
+                     (mx+rx*w/2+ux*h/2, my+ry*w/2+uy*h/2), (mx-rx*w/2+ux*h/2, my-ry*w/2+uy*h/2)]
+                if free.contains(Polygon(q)): done = q; break
+            if done: break
+        if not done: continue
+        lift = l[0][2]-z(l[0][0], l[0][1])
+        s['l'] = [[round(x, 3), round(y, 3), round(z(x, y)+lift, 3)] for x, y in done]
+        moved.append(f"{s['id']} back inside ({w/W:.0%} size)")
+
 # Grown eaves overlap their neighbours a little; that is not a roof over the label. Both
 # checks above use the traced outline, so they stay the same as before the outlines grew.
 for b in d[:-1]:

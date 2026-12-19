@@ -43,6 +43,9 @@ def square_corners(U, others, short=.45):
         if not done: break
     return U
 
+# Porch roofs drawn from Ben's photos (tools/fix_porches.py) already reach their real edges, and
+# growing them fills in the small L where the strip runs up beside the porch.
+PORCHES = {'L1', 'L2', 'L4', 'L7', 'M1', 'M2', 'J7', 'J9', 'J11', 'E1', 'D10'}
 grown = []
 R = .35
 for b in d[:-1]:
@@ -58,7 +61,7 @@ for b in d[:-1]:
         T = Polygon(q[:, :2])
         if T.area < 1e-4: continue
         tris.append((q, n, T))
-    secs = [s for s in b['s'] if s.get('k') not in ('deck', 'glass') and len(s['r']) == 1]
+    secs = [s for s in b['s'] if s.get('k') not in ('deck', 'glass') and len(s['r']) == 1 and s['id'] not in PORCHES]
     polys = {s['id']: Polygon([p[:2] for p in s['r'][0]]).buffer(0) for s in b['s']}
     for s in secs:
         zf, nrm = plane(s['r'][0]); Ps = polys[s['id']]

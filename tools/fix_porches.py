@@ -54,6 +54,13 @@ def clip(poly, n, c):
             t = dp/(dp-dq); m = p + t*(q-p); ins.append(m); out.append(m)
     return ins, out
 
+def bary(px, py, t):
+    (x1, y1, z1), (x2, y2, z2), (x3, y3, z3) = t
+    dd = (y2-y3)*(x1-x3)+(x3-x2)*(y1-y3)
+    if abs(dd) < 1e-9: return None
+    a1 = ((y2-y3)*(px-x3)+(x3-x2)*(py-y3))/dd; a2 = ((y3-y1)*(px-x3)+(x1-x3)*(py-y3))/dd; a3 = 1-a1-a2
+    return a1*z1+a2*z2+a3*z3 if min(a1, a2, a3) >= -1e-6 else None
+
 def fan(poly):
     return [[poly[0], poly[i], poly[i+1]] for i in range(1, len(poly)-1)]
 
@@ -127,7 +134,22 @@ for bk, pid, uid, sw, U, Vv in PORCHES:
     if u1 > us_ + .05:
         quadw(at(us_, v0, g0), at(u1, v0, g0), at(u1, v0, zu), at(us_, v0, zu))  # two-storey wall past the porch
         quadw(at(us_, v0, g0), at(us_, vf, g0), at(us_, vf, zp), at(us_, v0, zp))  # end of the porch, under its roof
-        quadw(at(u1, v0, g0), at(u1, vf, g0), at(u1, vf, zu), at(u1, v0, zu))      # neighbour's side, now open
+        # the neighbour's side at u1, now open: wall only up to the neighbour's own roof there,
+        # so nothing stands up as a loose fin (Ben); at an end unit there is no neighbour
+        def top_beyond(v):
+            x, y = wld(u1 + .12, v); best = 0.0
+            for i in range(len(nf)//3):
+                q = [V[nf[i*3+k]*3:nf[i*3+k]*3+3] for k in range(3)]
+                xs, ys = [c[0]/100 for c in q], [c[1]/100 for c in q]
+                if not (min(xs) <= x <= max(xs) and min(ys) <= y <= max(ys)): continue
+                z = bary(x, y, [[c[0]/100, c[1]/100, c[2]/100] for c in q])
+                if z is not None: best = max(best, z)
+            return best
+        vs = list(np.linspace(v0 + .02, vf - .02, 7))
+        hs = [min(top_beyond(v), zu(*wld(u1, v))) for v in vs]
+        for (va, ha), (vb, hb) in zip(zip(vs, hs), zip(vs[1:], hs[1:])):
+            if ha < .3 and hb < .3: continue
+            quadw(at(u1, va, g0), at(u1, vb, g0), at(u1, vb, lambda x, y: hb), at(u1, va, lambda x, y: ha))
     else:
         quadw(at(us_, v0, zp), at(us_, vf, zp), at(us_, vf, zu), at(us_, v0, zu))
     r1, r2, r3, r4 = (at(u, v, lambda x, y: zp(x, y) - .05) for u, v in ((u0, v0), (us_, v0), (us_, vf), (u0, vf)))

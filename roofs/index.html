@@ -87,12 +87,12 @@ const AZ={N:0,NE:45,E:90,SE:135,S:180,SW:225,W:270,NW:315};
 const TINT=['#d8a67c','#bd8058','#ecc9a0','#a96f4c','#e0b48f','#c99268'],EST='#a5bccd',SEL='#ffd21f';
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let B=[],U=[],site,byId={},cur=null,bld=null,mode='b'; // mode b: buildings, u: units; bld is the chosen building or unit
-const UT=['#e6bd96','#ad7350'],UF={'1 & 2':'Unit 1 is upstairs and unit 2 is downstairs.','15 & 17':'Unit 17 is upstairs and unit 15 is downstairs.'};
+const UT=['#e6bd96','#ad7350'],UF={'1':'Upstairs. Unit 2 is downstairs.','2':'Downstairs. Unit 1 is upstairs.','15':'Downstairs. Unit 17 is upstairs.','17':'Upstairs. Unit 15 is downstairs.'};
 const G=s=>mode==='u'?s.un:s.b,list=()=>mode==='u'?U:B;
 const uh=u=>/^\d/.test(u.k)?'unit-'+u.k.split(' ')[0]:u.k.toLowerCase().replace(' ','-');
 const uname=u=>/&/.test(u.k)?'Units '+u.k:/^\d/.test(u.k)?'Unit '+u.k:u.k;
 
-const VER='4789abe8',DATA='model.json?v=4789abe8'; // VER must match v in model.json; mksite.py sets both
+const VER='5a1e15b2',DATA='model.json?v=5a1e15b2'; // VER must match v in model.json; mksite.py sets both
 async function start(){
  if(!T||!T.OrbitControls)throw Error('lib');
  let d;for(const c of['no-cache','reload']){const r=await fetch(DATA,{cache:c});if(!r.ok)throw Error('data');d=await r.json();if(d[d.length-1].v===VER)break} // an old saved copy of the data is fetched again
@@ -111,7 +111,7 @@ const P=(x,y,z=0)=>new T.Vector3(x,z,-y);
 function pin(g,col,m){ // floating tag: round for a letter, pill for a unit
  const F='800 78px Overpass,system-ui,sans-serif',q=document.createElement('canvas').getContext('2d');q.font=F;const W=Math.max(128,Math.ceil(q.measureText(g.k).width)+64);
  const tx=text(g.k,W,128,x=>{x.fillStyle=col;x.beginPath();x.arc(64,64,58,Math.PI/2,Math.PI*1.5);x.arc(W-64,64,58,Math.PI*1.5,Math.PI/2);x.closePath();x.fill();x.lineWidth=7;x.strokeStyle='#fff';x.stroke();x.fillStyle='#fff';x.font=F;x.textAlign='center';x.fillText(g.k,W/2,92)});
- const p=new T.Sprite(new T.SpriteMaterial({map:tx,sizeAttenuation:false,depthTest:false,transparent:true}));p.position.copy(P(g.x,g.y,g.h+(m==='u'?1.6:3.2)));p.renderOrder=9;p.userData={b:g,m,w:W/128};sc.add(p);pins.push(p)}
+ const p=new T.Sprite(new T.SpriteMaterial({map:tx,sizeAttenuation:false,depthTest:false,transparent:true}));p.position.copy(P(g.px??g.x,g.py??g.y,(g.ph??g.h)+(m==='u'?1.6:3.2)));p.renderOrder=9;p.userData={b:g,m,w:W/128};sc.add(p);pins.push(p)}
 function flat(pts,col,y){ // ribbon or polygon on the ground
  const s=new T.Shape(pts.map(p=>new T.Vector2(p[0],p[1])));
  const m=new T.Mesh(new T.ShapeGeometry(s),new T.MeshLambertMaterial({color:LC(col)}));m.rotation.x=-Math.PI/2;m.position.y=y;m.receiveShadow=true;sc.add(under(m));return m}
@@ -174,6 +174,9 @@ function build(){
   Object.entries(by).sort((a,c)=>parseInt(a[0])-parseInt(c[0])).forEach(([k,l],i)=>{
    const p=l.flatMap(s=>s.r[0]),lo=a=>Math.min(...p.map(q=>q[a])),hi=a=>Math.max(...p.map(q=>q[a]));
    const u={k,s:l,b,x:(lo(0)+hi(0))/2,y:(lo(1)+hi(1))/2,h:hi(2),r:Math.hypot(hi(0)-lo(0),hi(1)-lo(1))/2};
+   const ins=(r,x,y)=>{let c=false;for(let j=0,k=r.length-1;j<r.length;k=j++)if((r[j][1]>y)!==(r[k][1]>y)&&x<(r[k][0]-r[j][0])*(y-r[j][1])/(r[k][1]-r[j][1])+r[j][0])c=!c;return c};
+   if(!l.some(s=>ins(s.r[0],u.x,u.y))){const t=l.reduce((a,c)=>c.a>a.a?c:a),r=t.r[0]; // tag sits on this unit's own roof, never a neighbour's
+    u.px=r.reduce((a,q)=>a+q[0],0)/r.length;u.py=r.reduce((a,q)=>a+q[1],0)/r.length;u.ph=Math.max(...r.map(q=>q[2]))}
    U.push(u);l.forEach(s=>{s.un=u;s.ucol=s.n===1?EST:UT[i%2]});pin(u,'#211a15','u')})}
  U.sort((a,c)=>(parseInt(a.k)||99)-(parseInt(c.k)||99)||(a.k<c.k?-1:1));
  ctl=new T.OrbitControls(cam,cv);ctl.enableDamping=!calm;ctl.dampingFactor=.12;ctl.maxPolarAngle=1.52;ctl.minDistance=9;ctl.maxDistance=330;ctl.screenSpacePanning=false;

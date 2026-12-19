@@ -27,12 +27,12 @@ moved = []
 for b in d[:-1]:
     secs = [s for s in b['s'] if s.get('k') != 'deck']
     for s in secs:
-        ring = s['r'][0]; P = Polygon([(p[0], p[1]) for p in ring]).buffer(0)
+        ring = s.get('_r0', s['r'])[0]; P = Polygon([(p[0], p[1]) for p in ring]).buffer(0)
         top = max(p[2] for p in ring)
         zs = plane(ring); over = []
         for o in secs:
             if o is s: continue
-            Po = Polygon([(p[0], p[1]) for p in o['r'][0]]).buffer(0); inter = P.intersection(Po)
+            Po = Polygon([(p[0], p[1]) for p in o.get('_r0', o['r'])[0]]).buffer(0); inter = P.intersection(Po)
             if inter.area < .05: continue
             c = inter.representative_point()
             if plane(o['r'][0])(c.x, c.y) > zs(c.x, c.y)+.05: over.append(inter)  # this part is under roof o
@@ -71,7 +71,7 @@ for b in d[:-1]:
     tris = [[(V[k*3]/100, V[k*3+1]/100, V[k*3+2]/100) for k in F[j*3:j*3+3]] for j in range(len(F)//3)]
     for s in b['s']:
         if s.get('k') in ('deck', 'glass'): continue
-        P = Polygon([(p[0], p[1]) for p in s['r'][0]]).buffer(0); zs = plane(s['r'][0]); lifts = []
+        r0 = s.get('_r0', s['r'])[0]; P = Polygon([(p[0], p[1]) for p in r0]).buffer(0); zs = plane(r0); lifts = []
         for pt in [P.buffer(-.5).representative_point(), P.buffer(-.8).representative_point()]:  # well inside: grown edges reach under eaves
             if pt.is_empty: continue
             for t in tris:
@@ -88,6 +88,11 @@ for b in d[:-1]:
         s['r'] = [[[p[0], p[1], round(p[2]+dz, 2)] for p in r] for r in s['r']]
         s['l'] = [[p[0], p[1], round(p[2]+dz, 3)] for p in s['l']]
         moved.append(f"{s['id']} lifted {dz*100:.0f} cm")
+
+# Grown eaves overlap their neighbours a little; that is not a roof over the label. Both
+# checks above use the traced outline, so they stay the same as before the outlines grew.
+for b in d[:-1]:
+    for s in b['s']: s.pop('_r0', None)
 
 # A small section that lies on top of a bigger one (N13 on N14) fights with it for the same
 # pixels, so its colour and label flicker. Cut it out of the bigger section's surface.

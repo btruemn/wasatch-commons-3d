@@ -115,7 +115,7 @@ const G=s=>mode==='u'?s.un:s.b,list=()=>mode==='u'?U:B;
 const uh=u=>/^\d/.test(u.k)?'unit-'+u.k.split(' ')[0]:u.k.toLowerCase().replace(' ','-');
 const uname=u=>/&/.test(u.k)?'Units '+u.k:/^\d/.test(u.k)?'Unit '+u.k:u.k;
 
-const VER='f0c3d58e',DATA='model.json?v=f0c3d58e'; // VER must match v in model.json; mksite.py sets both
+const VER='187d070b',DATA='model.json?v=187d070b'; // VER must match v in model.json; mksite.py sets both
 async function start(){
  if(!T||!T.OrbitControls)throw Error('lib');
  let d;for(const c of['no-cache','reload']){const r=await fetch(DATA,{cache:c});if(!r.ok)throw Error('data');d=await r.json();if(d[d.length-1].v===VER)break} // an old saved copy of the data is fetched again
@@ -194,7 +194,7 @@ function build(){
    const g=new T.BufferGeometry();const w=[];for(let i=0;i<s.v.length;i+=3)w.push(s.v[i]/100,s.v[i+2]/100,-s.v[i+1]/100);
    g.setAttribute('position',new T.Float32BufferAttribute(w,3));g.setIndex(s.t);g.computeVertexNormals();
    const m=s.mesh=new T.Mesh(g,new T.MeshLambertMaterial({color:LC(s.col),side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4,...(s.k==='glass'?{transparent:true,opacity:.55,depthWrite:false}:{})}));m.receiveShadow=true;m.userData.s=s;if(s.k==='glass')m.renderOrder=1;sc.add(m);secs.push(m);
-   const N=new T.Vector3().fromBufferAttribute(g.attributes.normal,0);if(N.y<0)N.negate();
+   const N=new T.Vector3().fromBufferAttribute(g.attributes.normal,0);if(N.y<0)N.negate();if(s.k==='glass')N.set(0,1,0); // curved glass: outline ribbons lie flat
    const e=[],ix=[];for(const r of s.r)for(let i=0;i<r.length-1;i++){const a=P(...r[i]).addScaledVector(N,.03),q=P(...r[i+1]).addScaledVector(N,.03),d=q.clone().sub(a).normalize(),k=N.clone().cross(d).multiplyScalar(.075),x=d.multiplyScalar(.07),j=e.length/3;
      for(const p of[a.clone().sub(x).sub(k),q.clone().add(x).sub(k),q.clone().add(x).add(k),a.clone().sub(x).add(k)])e.push(p.x,p.y,p.z);ix.push(j,j+1,j+2,j,j+2,j+3)}
    const eg=new T.BufferGeometry();eg.setAttribute('position',new T.Float32BufferAttribute(e,3));eg.setIndex(ix);sc.add(new T.Mesh(eg,new T.MeshBasicMaterial({color:LC('#4a2f20'),side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-8})));

@@ -186,11 +186,16 @@ if not any(x['id'] == 'C11' for x in c['s']):
         ta, tb = [xa, ya, z10(xa, ya) - .06], [xb, yb, z10(xb, yb) - .06]
         wput([[xa, ya, 0], [xb, yb, 0], tb]); wput([[xa, ya, 0], tb, ta])
     print('C10 wraps the greenhouse: now', c10['a'], 'sq ft')
-    outline = [P3(t0, nf, 1.17), P3(t1, nf, 1.17), P3(t1, nb, 1.64), P3(t0, nb, 1.64)]
+    # outline follows the curve on both ends, so it sits on the glass instead of cutting through it
+    outline = [P3(t0, nf, 1.17), P3(t1, nf, 1.17)] + [P3(t1, n, z + .02) for n, z in prof[1:]] + \
+              [P3(t0, n, z + .02) for n, z in prof[::-1][:-1]]
     area = sum(math.hypot(nb_-na, zb-za) for (na, za), (nb_, zb) in zip(prof, prof[1:])) * (t1-t0) + 1.15*(t1-t0)
     tm, w, h = (t0+t1)/2, 2.3, .9
-    lz = lambda n: np.interp(-n, [-x for x, _ in prof], [z for _, z in prof]) + .06
-    nm = nf - 1.25
+    pz = lambda n: np.interp(-n, [-x for x, _ in prof], [z for _, z in prof])
+    nm = (nf + nb) / 2                                                # centred on the glass
+    za, zb = pz(nm + h/2), pz(nm - h/2)                               # a flat tilted label, lifted
+    lift = max(pz(n) - (za + (zb-za)*(nm + h/2 - n)/h) for n in np.linspace(nm - h/2, nm + h/2, 30)) + .06
+    lz = lambda n: za + (zb-za)*(nm + h/2 - n)/h + lift                # clear of the curve under it
     c['s'].append({'id': 'C11', 'u': '4', 'k': 'glass', 'a': round(area*10.7639), 's': None, 'd': 'S', 'n': 0, 'c': 0,
                    'v': [int(round(q*100)) for p in vs for q in p], 't': ts, 'r': [outline + [outline[0]]],
                    'l': [P3(tm-w/2, nm+h/2, lz(nm+h/2)), P3(tm+w/2, nm+h/2, lz(nm+h/2)), P3(tm+w/2, nm-h/2, lz(nm-h/2)), P3(tm-w/2, nm-h/2, lz(nm-h/2))], 'm': .6})

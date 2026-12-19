@@ -97,5 +97,26 @@ for q in n8['l']: q[2] = round(z8(q[0], q[1]) + .03, 3)
 b['s'].remove(n14)
 print('merged N14 into N8:', n8['a'], 'sq ft')
 
+# Behind Unit 4 (back of C3) the mesh has a one-storey box that looks like a deck. It is a
+# gazebo-type structure the HOA does not track (Ben), so take it out and close the house wall.
+from shapely.geometry import Point
+c = next(x for x in d if x.get('k') == 'C')
+cv, cf = c['v'], c['f']
+def cface(i): return [[q/100 for q in cv[cf[i*3+k]*3:cf[i*3+k]*3+3]] for k in range(3)]
+box = Polygon([(-51.24, 54.62), (-47.12, 53.51), (-47.32, 53.86), (-46.55, 57.09), (-49.42, 57.77)]).convex_hull.buffer(2.5)
+gone = [i for i in range(len(cf)//3) if all(box.contains(Point(p[0], p[1])) for p in cface(i))
+        and max(p[2] for p in cface(i)) <= 3.65]
+assert 30 <= len(gone) <= 50, gone
+keep = [i for i in range(len(cf)//3) if i not in gone]
+nf, nc = [cf[i*3+k] for i in keep for k in range(3)], [c['c'][i] for i in keep]
+A_, B_ = (-51.49, 54.54), (-47.12, 53.51)
+for pts in ([(*A_, 0), (*B_, 0), (*B_, 3.0)], [(*A_, 0), (*B_, 3.0), (*A_, 3.0)]):
+    for tri in (pts, pts[::-1]):
+        for p in tri:
+            cv.extend(int(round(q*100)) for q in p); nf.append(len(cv)//3 - 1)
+        nc.append(1)
+c['f'], c['c'] = nf, nc
+print('removed the gazebo box behind Unit 4:', len(gone), 'faces')
+
 P.write_text('[\n' + ',\n'.join(json.dumps(x, separators=(',', ':')) for x in d) + '\n]\n')
 print('N13', s['a'], 'sqft; removed faces', drop)

@@ -180,10 +180,14 @@ def check(t):
 site = []; report = {}
 for b in MODEL[:-1]:
     k = b['k']; M, miss, filled = solid(b, k)
-    parts = M.decompose(); small = [p for p in parts if p.volume() < 0.5 / S200 ** 3 * 1]
-    big = [p for p in parts if p.volume() >= 0.5 / S200 ** 3]
+    parts = M.decompose(); small = [p for p in parts if p.volume() < 3 / S200 ** 3]
+    big = [p for p in parts if p.volume() >= 3 / S200 ** 3]
     floating = [round(p.bounding_box()[2], 2) for p in big if p.bounding_box()[2] > 0.01]
     M = Manifold.batch_boolean(big, m3.OpType.Add) if len(big) > 1 else big[0]
+    t0 = tm(M); t0.merge_vertices(); sh = t0.split(only_watertight=False)
+    if len(sh) > 1 and all(q.volume <= 0 for q in sorted(sh, key=lambda q: -q.volume)[1:]):   # sealed slivers inside: fill
+        t0 = max(sh, key=lambda q: q.volume)
+        M = Manifold(m3.Mesh(vert_properties=np.ascontiguousarray(t0.vertices, np.float32), tri_verts=np.ascontiguousarray(t0.faces, np.uint32)))
     site.append(M.transform(np.array([[*Rm(k)[:, 0], 0, FR[k]['c'][0]], [*Rm(k)[:, 1], 0, FR[k]['c'][1]], [0, 0, 1, 0]])))
     m = M.scale((S200,) * 3)
     base = m.slice(0.05).to_polygons(); P = unary_union([Polygon(p) for p in base if Polygon(p).area > 1])
@@ -201,15 +205,17 @@ for b in MODEL[:-1]:
     t.metadata['name'] = f'Building {k}'
     sc = trimesh.Scene(); sc.units = 'mm'; sc.add_geometry(t, node_name=f'Building_{k}', geom_name=f'Building_{k}')
     sc.export(OUT / '3mf' / f'Building_{k}_1-200.3mf'); t.export(OUT / 'stl' / f'Building_{k}_1-200.stl')
-    c = check(t); c.update(filled_cavities_mm3=cav, sections_low=miss, filled_m2=filled, tris=len(t.faces), dropped_specks=len(small), floating_zmin_m=floating, simplify_tol=tol)
+    c = check(t); c.update(dropped_specks_mm3=[round(p.volume() * S200 ** 3, 2) for p in small], filled_cavities_mm3=cav, sections_low=miss, filled_m2=filled, tris=len(t.faces), floating_zmin_m=floating, simplify_tol=tol)
     report[k] = c; print(k, c, flush=True)
 
 U = Manifold.batch_boolean(site, m3.OpType.Add).scale((S600,) * 3)
 bx = U.bounding_box(); mg = 4
 plate = Manifold.cube((bx[3] - bx[0] + 2 * mg, bx[4] - bx[1] + 2 * mg, 2.2)).translate((bx[0] - mg, bx[1] - mg, -2))
-t = tm((U + plate).simplify(0.03)); t.merge_vertices()
-sp = sorted(t.split(only_watertight=False), key=lambda q: -abs(q.volume))
-print('site: dropped zero-volume slivers', [round(q.volume, 3) for q in sp[1:]]); t = sp[0]
+for tol in (0.03, 0.02, 0.01, 0.005, 0.0):
+    t = tm((U + plate).simplify(tol) if tol else U + plate); t.merge_vertices()
+    sp = sorted(t.split(only_watertight=False), key=lambda q: -abs(q.volume)); t = sp[0]
+    if check(t)['watertight']: break
+print('site: simplify', tol, 'dropped zero-volume slivers', [round(q.volume, 3) for q in sp[1:]])
 bb = t.bounds
 t.apply_translation([-(bb[0][0] + bb[1][0]) / 2, -(bb[0][1] + bb[1][1]) / 2, -bb[0][2]])
 t.export(OUT / 'stl' / 'Site_all_buildings_1-600.stl')

@@ -66,11 +66,14 @@ for bk, pid, uid, sw, U, Vv in PORCHES:
     zp, (pa, pb, pc) = plane(ps['r'][0]); zu, _ = plane(us['r'][0])
     lu = [loc(p[0], p[1]) for p in ps['r'][0]]
     ue, vf = max(q[0] for q in lu), max(q[1] for q in lu)   # block-side edge and front eave of the porch
-    u0, u1, v0 = ue, ue + sw, vf - SD
+    # the strip reaches back to the porch's own back wall, so the upper roof above has one
+    # straight front edge across porch and strip (Ben: the upper roofs step only once)
+    vback = min(q[1] for q in lu if abs(q[0] - ue) < .15)
+    u0, u1, v0 = ue, ue + sw, vback
     strip = lbox(u0 - .05, v0, u1, vf)          # overlap a little: porch edges are not quite square
     Pp = Polygon([p[:2] for p in ps['r'][0]]).union(strip.buffer(.005, join_style=2)).simplify(.01)
     old = ps['a']; resurface(ps, Pp, zp)
-    ps['a'] = round(old + sw*SD*math.hypot(1, math.hypot(pa, pb)) * 10.7639)
+    ps['a'] = round(old + sw*(vf - v0)*math.hypot(1, math.hypot(pa, pb)) * 10.7639)
     if pid in SEEN: ps['n'] = 0
     if uid in SEEN: us['n'] = 0
     Up = Polygon([p[:2] for p in us['r'][0]]).difference(lbox(u0-.01, v0, u1, vf+1)).simplify(.01)
@@ -114,7 +117,7 @@ for bk, pid, uid, sw, U, Vv in PORCHES:
             V.extend(int(round(q*100)) for q in p); nf.append(len(V)//3 - 1)
         nc.append(col)
     b['f'], b['c'] = nf, nc
-    print(f'{pid}: strip {sw} x {SD} m added, {uid} cut back, {cut} body faces clipped; {pid} now {ps["a"]} sq ft')
+    print(f'{pid}: strip {sw} x {vf - v0:.2f} m added, {uid} cut back, {cut} body faces clipped; {pid} now {ps["a"]} sq ft')
 # Units 5 and 6 (IMG_0130): D3 and D5 already have this porch shape, now seen through the tree.
 # Unit 5's own porch (Ben, IMG_0130): a plain rectangular shed roof in the inside corner below
 # D5, against D8's side wall. New section D10. About 3.6 m wide; the mesh had no roof there.

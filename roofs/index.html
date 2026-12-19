@@ -49,18 +49,40 @@ canvas{display:block;width:100%;height:100%;touch-action:none;outline-offset:-4p
 #comp svg{width:100%;height:100%;display:block}
 #tip{position:absolute;pointer-events:none;background:#211a15;color:#fff;border-radius:6px;padding:3px 8px 1px;font-weight:800;transform:translate(14px,-120%);display:none}
 #load{position:absolute;inset:0;display:grid;place-items:center;font-weight:600;color:var(--soft);padding:20px;text-align:center}
-@media(max-width:820px){
+#side>*{flex-shrink:0}
+#sh{display:none}
+/* phones: the panel can be hidden so the map gets the whole screen */
+@media(max-width:820px) and (orientation:portrait),(max-width:560px){
  #app{grid-template:minmax(0,1fr) auto/minmax(0,1fr)}
- #view{grid-row:1}#side{grid-row:2;display:grid;grid-template-columns:minmax(0,1fr) 168px;align-items:center;border-right:0;border-top:1px solid var(--line);padding:10px 16px;gap:8px 12px;max-height:50vh}
- #side>*{grid-column:1/-1}h1{font-size:18px;grid-area:1/1!important}form{grid-area:1/2!important}#go{display:none}
- #b,#b.u{display:flex;overflow-x:auto;padding:3px;margin:0 -3px}#b button{flex:0 0 44px}#b.u .w{flex-basis:84px}#b.u .x{flex-basis:136px}
+ #view{grid-row:1}#side{grid-row:2;border-right:0;border-top:1px solid var(--line);padding:0 14px 12px;gap:10px;max-height:52vh;border-radius:14px 14px 0 0;margin-top:-14px;position:relative;z-index:1;box-shadow:0 -4px 16px #0002}
+ h1{display:none}#note{display:none}
+ #sh{display:flex;align-items:center;gap:10px;border:0;background:none;padding:4px 0 0;min-height:46px;text-align:left;position:sticky;top:0;background:var(--card);z-index:1;margin:0 -14px;padding:6px 14px 0;width:calc(100% + 28px)}
+ #sh::before{content:"";position:absolute;left:50%;top:6px;width:40px;height:4px;border-radius:2px;background:var(--line);transform:translateX(-50%)}
+ #shl{flex:1;font-weight:800;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-top:6px}
+ #shi{font-size:14px;color:var(--soft);font-weight:600;padding:6px 10px 0;white-space:nowrap}
+ #b{grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}#b button{min-height:40px}
+ #b.u{display:flex;overflow-x:auto;padding:3px;margin:-3px}#b.u button{flex:0 0 44px}#b.u .w{flex-basis:84px}#b.u .x{flex-basis:136px}
  #info{padding-top:8px}#info h2{font-size:30px}dl{margin-top:6px}#list{flex-wrap:nowrap;overflow-x:auto;margin:8px -3px 0;padding:3px}#list button{flex:none}
- #tools{bottom:10px;right:10px}
+ #tools{bottom:22px;right:10px}#tl,#tr,#zi,#zo{display:none}
+ #app.min #side>:not(#sh){display:none}#app.min #side{padding-bottom:max(6px,env(safe-area-inset-bottom))}
 }
-@media(max-width:560px){#tl,#tr,#zi,#zo{display:none}}
+/* phones on their side: panel on the left, map on the right */
+@media(max-height:560px) and (orientation:landscape){
+ #app{grid-template-columns:280px minmax(0,1fr)}
+ #side{padding:0 12px 10px;gap:8px}
+ h1{display:none}#note{display:none}
+ #sh{display:flex;align-items:center;gap:8px;border:0;background:var(--card);padding:8px 0 0;min-height:44px;text-align:left;position:sticky;top:0;z-index:1}
+ #shl{flex:1;font-weight:800;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #shi{font-size:14px;color:var(--soft);font-weight:600;white-space:nowrap}
+ #mode button{min-height:34px}#b{gap:4px}#b button{min-height:36px;font-size:16px}
+ #info{padding-top:8px}#info h2{font-size:28px}dl{margin-top:4px}
+ #tl,#tr,#zi,#zo{display:none}#tools{bottom:10px;right:10px}#comp{width:46px;height:46px;top:10px;right:10px}
+ #app.min{grid-template-columns:auto minmax(0,1fr)}#app.min #side>:not(#sh){display:none}#app.min #side{padding:0 4px}#app.min #shl{display:none}#app.min #sh{writing-mode:vertical-rl;padding:12px 6px;height:auto}
+}
 </style>
 <div id="app">
 <div id="side">
+<button id="sh" aria-expanded="true" aria-controls="b info"><span id="shl">Wasatch Commons roofs</span><span id="shi">Hide ▾</span></button>
 <h1>Wasatch Commons roofs</h1>
 <div id="mode" role="group" aria-label="Show"><button data-m="b" aria-pressed="true">Buildings</button><button data-m="u" aria-pressed="false">Units</button></div>
 <div id="b" role="group" aria-label="Buildings"></div>
@@ -84,7 +106,8 @@ canvas{display:block;width:100%;height:100%;touch-action:none;outline-offset:-4p
 const $=i=>document.getElementById(i),T=window.THREE;
 const DIR={N:'north',NE:'northeast',E:'east',SE:'southeast',S:'south',SW:'southwest',W:'west',NW:'northwest'};
 const AZ={N:0,NE:45,E:90,SE:135,S:180,SW:225,W:270,NW:315};
-const TINT=['#d8a67c','#bd8058','#ecc9a0','#a96f4c','#e0b48f','#c99268'],EST='#a5bccd',SEL='#ffd21f';
+const TINT=['#d8a67c','#bd8058','#ecc9a0','#a96f4c','#e0b48f','#c99268'],EST='#a5bccd',SEL='#ffd21f',DECK='#b7c4a3';
+const isD=s=>s.k==='deck',roofs=l=>l.filter(s=>!isD(s)),decks=l=>l.filter(isD);
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let B=[],U=[],site,byId={},cur=null,bld=null,mode='b'; // mode b: buildings, u: units; bld is the chosen building or unit
 const UT=['#e6bd96','#ad7350'],UF={'1':'Upstairs. Unit 2 is downstairs.','2':'Downstairs. Unit 1 is upstairs.','15':'Downstairs. Unit 17 is upstairs.','17':'Upstairs. Unit 15 is downstairs.'};
@@ -92,7 +115,7 @@ const G=s=>mode==='u'?s.un:s.b,list=()=>mode==='u'?U:B;
 const uh=u=>/^\d/.test(u.k)?'unit-'+u.k.split(' ')[0]:u.k.toLowerCase().replace(' ','-');
 const uname=u=>/&/.test(u.k)?'Units '+u.k:/^\d/.test(u.k)?'Unit '+u.k:u.k;
 
-const VER='5a1e15b2',DATA='model.json?v=5a1e15b2'; // VER must match v in model.json; mksite.py sets both
+const VER='d3c4e201',DATA='model.json?v=d3c4e201'; // VER must match v in model.json; mksite.py sets both
 async function start(){
  if(!T||!T.OrbitControls)throw Error('lib');
  let d;for(const c of['no-cache','reload']){const r=await fetch(DATA,{cache:c});if(!r.ok)throw Error('data');d=await r.json();if(d[d.length-1].v===VER)break} // an old saved copy of the data is fetched again
@@ -112,6 +135,11 @@ function pin(g,col,m){ // floating tag: round for a letter, pill for a unit
  const F='800 78px Overpass,system-ui,sans-serif',q=document.createElement('canvas').getContext('2d');q.font=F;const W=Math.max(128,Math.ceil(q.measureText(g.k).width)+64);
  const tx=text(g.k,W,128,x=>{x.fillStyle=col;x.beginPath();x.arc(64,64,58,Math.PI/2,Math.PI*1.5);x.arc(W-64,64,58,Math.PI*1.5,Math.PI/2);x.closePath();x.fill();x.lineWidth=7;x.strokeStyle='#fff';x.stroke();x.fillStyle='#fff';x.font=F;x.textAlign='center';x.fillText(g.k,W/2,92)});
  const p=new T.Sprite(new T.SpriteMaterial({map:tx,sizeAttenuation:false,depthTest:false,transparent:true}));p.position.copy(P(g.px??g.x,g.py??g.y,(g.ph??g.h)+(m==='u'?1.6:3.2)));p.renderOrder=9;p.userData={b:g,m,w:W/128};sc.add(p);pins.push(p)}
+function deck(s){ // metal railing across the open end, plus any stucco side wall the body lacks
+ const[[x0,y0],[x1,y1],z]=s.rail,L=Math.hypot(x1-x0,y1-y0),g=Math.atan2(y1-y0,x1-x0)*180/Math.PI,n=Math.max(2,Math.round(L/1.1));
+ for(const h of[.35,.68,1.02])boxAt((x0+x1)/2,(y0+y1)/2,z+h-.03,z+h+.03,L,.05,g,'#b9bec4');
+ for(let i=0;i<=n;i++){const f=i/n;boxAt(x0+(x1-x0)*f,y0+(y1-y0)*f,z,z+1.05,.06,.06,0,'#9ea4ab')}
+ for(const[a,b,c,d]of s.wall||[]){const l=Math.hypot(c-a,d-b);boxAt((a+c)/2,(b+d)/2,z,z+1.05,l,.16,Math.atan2(d-b,c-a)*180/Math.PI,'#eadfc6')}}
 function flat(pts,col,y){ // ribbon or polygon on the ground
  const s=new T.Shape(pts.map(p=>new T.Vector2(p[0],p[1])));
  const m=new T.Mesh(new T.ShapeGeometry(s),new T.MeshLambertMaterial({color:LC(col)}));m.rotation.x=-Math.PI/2;m.position.y=y;m.receiveShadow=true;sc.add(under(m));return m}
@@ -155,7 +183,8 @@ function build(){
   b.b.forEach(q=>{const x=boxAt(q[0],q[1],q[2],q[3],q[4],q[5],q[6],'#f4f3ee');x.userData.b=b;bodies.push(x)});
   b.p.forEach(q=>quad(q.p,q.t==='solar'?'#25406b':'#5d5149'));
   for(const s of b.s){
-   s.b=b;byId[s.id]=s;s.col=s.n===1?EST:TINT[s.c];
+   s.b=b;byId[s.id.toUpperCase().replace(/[^A-Z0-9]/g,'')]=s;s.col=s.n===1?EST:s.k==='deck'?DECK:TINT[s.c];
+   if(s.k==='deck')deck(s);
    const g=new T.BufferGeometry();const w=[];for(let i=0;i<s.v.length;i+=3)w.push(s.v[i]/100,s.v[i+2]/100,-s.v[i+1]/100);
    g.setAttribute('position',new T.Float32BufferAttribute(w,3));g.setIndex(s.t);g.computeVertexNormals();
    const m=s.mesh=new T.Mesh(g,new T.MeshLambertMaterial({color:LC(s.col),side:T.DoubleSide}));m.receiveShadow=true;m.userData.s=s;sc.add(m);secs.push(m);
@@ -220,21 +249,21 @@ function select(s,b,opt={}){
   else fly(HOME(),opt.jump)}
  const h=here();if(location.hash.slice(1)!==h)location.hash=h;
 }
-const here=()=>cur?cur.id:bld?(mode==='u'?uh(bld):bld.k):mode==='u'?'units':'';
+const here=()=>cur?cur.id.toLowerCase().replace(' ','-'):bld?(mode==='u'?uh(bld):bld.k):mode==='u'?'units':'';
 function find(t){const c=t.toUpperCase().replace(/[^A-Z0-9]/g,''),n=c.replace(/^UNITS?/,'');
- if(byId[c])return{s:byId[c]};const b=B.find(x=>x.k===c);if(b)return{b,m:'b'};
+ if(byId[c])return{s:byId[c]};if(byId['DECK'+c])return{s:byId['DECK'+c]};const b=B.find(x=>x.k===c);if(b)return{b,m:'b'};
  const u=U.find(x=>x.k.split(' & ').includes(n)||x.k.toUpperCase().replace(' ','')===c);return u?{b:u,m:'u'}:null}
 function route(first){const h=decodeURIComponent(location.hash.slice(1)),f=h?find(h):null;if(!first&&h.toLowerCase()===here().toLowerCase())return;
  if(/^units$/i.test(h))setMode('u');else if(f&&f.m)setMode(f.m);
  if(f&&f.s)select(f.s,G(f.s),{jump:first});else select(null,f?f.b:null,{jump:first})}
 function info(){
- const s=cur,b=bld,n=$('info');
- if(!b){const k=B.reduce((a,x)=>a+x.s.length,0);n.innerHTML=`<p style="margin:0">${mode==='u'?'Pick a unit, or tap a roof, to see which roof sections cover it.':k+' roof sections on '+B.length+' buildings. Pick a building letter, or tap a roof, to see its number and size.'}</p><p>${matchMedia('(pointer:coarse)').matches?'Drag with one finger to turn. Pinch to zoom. Drag with two fingers to move.':'Drag to turn, scroll to zoom, right-drag to move.'}</p>`;return}
+ const s=cur,b=bld,n=$('info');$('shl').textContent=s?s.id+' · '+(isD(s)?'building '+s.b.k:uname(s.un)+' · '+s.a+' sq ft'):b?(mode==='u'?uname(b):'Building '+b.k):'Wasatch Commons roofs';
+ if(!b){const k=B.reduce((a,x)=>a+roofs(x.s).length,0),kd=B.reduce((a,x)=>a+decks(x.s).length,0);n.innerHTML=`<p style="margin:0">${mode==='u'?'Pick a unit, or tap a roof, to see which roof sections cover it.':k+' roof sections and '+kd+' decks on '+B.length+' buildings. Pick a building letter, or tap a roof, to see its number and size.'}</p><p>${matchMedia('(pointer:coarse)').matches?'Drag with one finger to turn. Pinch to zoom. Drag with two fingers to move.':'Drag to turn, scroll to zoom, right-drag to move.'}</p>`;return}
  const tot=b.s.reduce((a,x)=>a+x.a,0);
  n.innerHTML=(s?`<h2><span>${s.id}</span><button id="pv" aria-label="Previous section">‹</button><button id="nx" aria-label="Next section">›</button></h2>
- <dl><div><dt>Size</dt><dd>${s.a.toLocaleString()} sq ft</dd></div><div><dt>Slope</dt><dd>${s.s===null?'Not measured':s.s+' in 12'}</dd></div><div><dt>Faces</dt><dd>${DIR[s.d]}</dd></div></dl>
- <p>${uname(s.un)}${/^\d/.test(s.un.k)?', building '+s.b.k:''}</p>${s.n===1?'<p>Hidden by trees, so the outline is estimated.</p>':s.n===2?'<p>Narrow strip along the ridge.</p>':s.n===3?'<p>Part of this section runs under the roof above it.</p>':''}`
- :`<h2${mode==='u'&&b.k.length>6?' style="font-size:34px"':''}><span>${mode==='u'?uname(b):'Building '+b.k}</span></h2>${mode==='u'&&UF[b.k]?`<p>${UF[b.k]}</p>`:''}<p>${mode==='u'?`Building ${b.b.k}. `:''}${b.s.length} roof sections, about ${tot.toLocaleString()} sq ft</p>`)+
+ <dl><div><dt>Size</dt><dd>${s.a.toLocaleString()} sq ft</dd></div>${isD(s)?`<div><dt>Type</dt><dd>Deck</dd></div><div><dt>Open end</dt><dd>${DIR[s.d]}</dd></div>`:`<div><dt>Slope</dt><dd>${s.s===null?'Not measured':s.s+' in 12'}</dd></div><div><dt>Faces</dt><dd>${DIR[s.d]}</dd></div>`}</dl>
+ <p>${uname(s.un)}${/^\d/.test(s.un.k)?', building '+s.b.k:''}</p>${isD(s)?'<p>A roof under the decking. Stucco side walls, metal railing at the open end.</p>':''}${s.n===1?'<p>Hidden by trees, so the outline is estimated.</p>':s.n===2?'<p>Narrow strip along the ridge.</p>':s.n===3?'<p>Part of this section runs under the roof above it.</p>':''}`
+ :`<h2${mode==='u'&&b.k.length>6?' style="font-size:34px"':''}><span>${mode==='u'?uname(b):'Building '+b.k}</span></h2>${mode==='u'&&UF[b.k]?`<p>${UF[b.k]}</p>`:''}<p>${mode==='u'?`Building ${b.b.k}. `:''}${roofs(b.s).length} roof sections${decks(b.s).length?(decks(b.s).length>1?` and ${decks(b.s).length} decks`:' and a deck'):''}, about ${tot.toLocaleString()} sq ft</p>`)+
  `<div id="list" role="group" aria-label="Roof sections">${b.s.map(x=>`<button data-s="${x.id}" aria-pressed="${x===s}">${x.id}</button>`).join('')}</div>`;
  const a=n.querySelector('#list [aria-pressed=true]');if(a){const l=$('list');if(l.scrollWidth>l.clientWidth)l.scrollLeft=a.offsetLeft-l.offsetLeft-l.clientWidth/2+24}
 }
@@ -244,7 +273,10 @@ $('mode').onclick=e=>{const m=e.target.dataset.m;if(m&&m!==mode){setMode(m);sele
 $('info').onclick=e=>{const t=e.target;if(t.id==='pv'||t.id==='nx'){step(t.id==='nx'?1:-1);$(t.id)?.focus()}else if(t.dataset.s){const k=t.dataset.s;select(byId[k],G(byId[k]));document.querySelector(`[data-s="${k}"]`)?.focus({preventScroll:true})}};
 $('f').onsubmit=e=>{e.preventDefault();const t=$('q').value.trim(),r=find(t);$('msg').textContent='';if(!t)return;
  if(r){if(r.m)setMode(r.m);select(r.s||null,r.s?G(r.s):r.b)}
- else{const m=/^[a-z]\d/i.test(t)&&B.find(x=>x.k===t[0].toUpperCase());$('msg').textContent=m?`Building ${m.k} has sections ${m.k}1 to ${m.k}${m.s.length}.`:'Try a roof section like D5, a building letter, or a unit number from 1 to 26.'}};
+ else{const m=/^[a-z]\d/i.test(t)&&B.find(x=>x.k===t[0].toUpperCase());$('msg').textContent=m?`Building ${m.k} has sections ${m.k}1 to ${m.k}${m.s.length}.`:'Try a roof section like D5, a deck like U15, a building letter, or a unit number from 1 to 26.'}};
+$('sh').onclick=()=>{const m=$('app').classList.toggle('min');$('sh').setAttribute('aria-expanded',!m);sht()};
+function sht(){const m=$('app').classList.contains('min'),l=matchMedia('(orientation:landscape)').matches;$('shi').textContent=m?(l?'Show panel ▸':'Show ▴'):(l?'Hide ◂':'Hide ▾')}
+matchMedia('(orientation:landscape)').addEventListener('change',sht);sht();
 $('all').onclick=()=>select(null,null);
 $('top').onclick=()=>{const v=now();fly(bld?[v[0],v[1],v[2],180,89.5,v[5]]:[-25,-4,0,180,89.5,fitD(78)])};
 $('comp').onclick=()=>{const v=now();fly([v[0],v[1],v[2],180,v[4],v[5]])};
@@ -262,7 +294,7 @@ cv.addEventListener('pointerdown',e=>{dn=[e.clientX,e.clientY];$('tip').style.di
 cv.addEventListener('pointerup',e=>{if(!dn||e.button)return;const m=Math.hypot(e.clientX-dn[0],e.clientY-dn[1]);dn=null;if(m>6)return;const h=pick(e);if(h){const same=h.b===bld;select(h.s||null,h.b,{stay:!!h.s&&same})}});
 cv.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||dn||!B.length||!cam)return;const h=pick(e),t=$('tip');cv.style.cursor=h?'pointer':'grab';if(h){const r=cv.getBoundingClientRect();t.textContent=h.s?h.s.id+', '+uname(h.s.un).toLowerCase():mode==='u'?uname(h.b):'Building '+h.b.k;t.style.cssText=`display:block;left:${Math.min(e.clientX-r.left,r.width-120)}px;top:${Math.max(e.clientY-r.top,40)}px`}else t.style.display='none'});
 cv.addEventListener('pointerleave',()=>$('tip').style.display='none');
-addEventListener('claude:export',e=>{if(B.length)e.detail.setRows('#list',B.flatMap(b=>b.s.map(s=>({Section:s.id,Unit:s.u,'Sq ft':s.a,Slope:s.s===null?'Not measured':s.s+' in 12',Faces:DIR[s.d],Note:['','Outline estimated, under trees','Narrow strip along ridge','Part runs under the roof above'][s.n]}))))});
+addEventListener('claude:export',e=>{if(B.length)e.detail.setRows('#list',B.flatMap(b=>b.s.map(s=>({Section:s.id,Unit:s.u,'Sq ft':s.a,Type:isD(s)?'Deck':'Roof',Slope:isD(s)?'Flat':s.s===null?'Not measured':s.s+' in 12',Faces:DIR[s.d],Note:['','Outline estimated, under trees','Narrow strip along ridge','Part runs under the roof above'][s.n]}))))});
 start().catch(e=>{const l=$('load');if(l)l.textContent=e.message==='lib'?'The 3D library did not load. Reload the page to try again.':'The model could not be shown. Reload the page, or try a browser with 3D graphics turned on.';console.error(e)});
 }
 </script>

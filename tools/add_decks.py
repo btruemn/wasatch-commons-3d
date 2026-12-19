@@ -162,6 +162,7 @@ for b in d[:-1]:
         inner = poly.buffer(-.3)
         if inner.is_empty: inner = poly.buffer(-.1)
         if inner.geom_type != 'Polygon': inner = max(inner.geoms, key=lambda x: x.area)
+        lc = None
         c0 = polylabel(inner, .02); asp = .62*len(sid)+.1
         for k in range(40):
             lw2 = 3.4*(.94**k); lh2 = lw2/asp
@@ -169,7 +170,10 @@ for b in d[:-1]:
                 mx, my = c0.x+dx, c0.y+dy
                 q = [(mx-rx*lw2/2-upx*lh2/2, my-ry*lw2/2-upy*lh2/2), (mx+rx*lw2/2-upx*lh2/2, my+ry*lw2/2-upy*lh2/2),
                      (mx+rx*lw2/2+upx*lh2/2, my+ry*lw2/2+upy*lh2/2), (mx-rx*lw2/2+upx*lh2/2, my-ry*lw2/2+upy*lh2/2)]
-                if inner.contains(Polygon(q)): lab = q; break
+                q90 = [(mx-upx*lw2/2+rx*lh2/2, my-upy*lw2/2+ry*lh2/2), (mx+upx*lw2/2+rx*lh2/2, my+upy*lw2/2+ry*lh2/2),
+                       (mx+upx*lw2/2-rx*lh2/2, my+upy*lw2/2-ry*lh2/2), (mx-upx*lw2/2-rx*lh2/2, my-upy*lw2/2-ry*lh2/2)]
+                if inner.contains(Polygon(q)) and inner.contains(Polygon(q90)):  # fits turned either way
+                    lab = q; lc = [round(mx, 3), round(my, 3), round(lw2, 3), round(lh2, 3), round(upx, 4), round(upy, 4)]; break
             else: continue
             break
         tris = [t for t in shapely.constrained_delaunay_triangles(poly).geoms]
@@ -186,7 +190,7 @@ for b in d[:-1]:
             'id': sid, 'k': 'deck', 'u': unit, 'a': int(round(area*10.7639/5)*5), 's': None, 'd': face, 'n': 0, 'c': 0,
             'v': [int(round(q*100)) for p in ring for q in p], 't': tix,
             'r': [outline+[outline[0]]], 'l': [[round(p[0], 3), round(p[1], 3), round(zl, 3)] for p in lab], 'm': 0,
-            'rails': rails, 'z': round(z, 2),
+            'rails': rails, 'z': round(z, 2), 'lc': lc,
         })
         n += 1
         print(f"{b['k']}: {sid:9} {area*10.764:5.0f} sq ft, open end faces {face}, {len(rails)} railing runs, outline {len(ring2)} corners")

@@ -19,6 +19,7 @@ SD = 1.5                                   # strip depth, eave to the set-back u
 # The strip covers the ground-floor bay window, about 2.7 m wide on every unit (the photos
 # show the same design each time, with a stretch of two-storey wall between neighbours).
 SW = 2.7
+BAY = 1.6                                  # strip length: the bay window, about half the door part (IMG_0128)
 # Each porch's frame: U points along the eave toward the two-storey block, V points out
 # through the front eave (both as world x, y).
 N_, S_, E_, W_ = (0, 1), (0, -1), (1, 0), (-1, 0)
@@ -66,58 +67,73 @@ for bk, pid, uid, sw, U, Vv in PORCHES:
     zp, (pa, pb, pc) = plane(ps['r'][0]); zu, _ = plane(us['r'][0])
     lu = [loc(p[0], p[1]) for p in ps['r'][0]]
     ue, vf = max(q[0] for q in lu), max(q[1] for q in lu)   # block-side edge and front eave of the porch
-    # The porch stays L-shaped: the deep part at the door plus a shallow strip (SD deep) along
-    # the front. The strip runs the whole width of the upper block's forward part, so the upper
-    # roof is cut back to one straight front edge behind it (Ben: the upper roofs step only once,
-    # and the porches keep their small L).
+    # The porch is L-shaped (Ben, IMG_0127, IMG_0128): the deep part at the door, plus a shallow
+    # strip (SD deep) over the ground-floor bay window beside it, about half the door part's width.
+    # The upper floor behind the strip, and the two-storey wall beyond the porch, stand on one
+    # line, so the upper roof steps only once (Ben). Past the strip there is no roof: the wall
+    # goes down to the ground.
     lup = [loc(p[0], p[1]) for p in us['r'][0]]
     fwd = [q[0] for q in lup if q[1] > vf - SD + .3 and q[0] > ue - .2]
-    u0, u1, v0 = ue, max(fwd) if fwd else ue + sw, vf - SD
-    sw = u1 - u0
-    strip = lbox(u0 - .05, v0, u1, vf)          # overlap a little: porch edges are not quite square
+    u0, v0 = ue, vf - SD
+    u1 = max(fwd) if fwd else ue + BAY                    # far end of the upper block's front
+    us_ = min(u0 + BAY, u1)                               # end of the porch strip
+    sw = us_ - u0
+    strip = lbox(u0 - .05, v0, us_, vf)         # overlap a little: porch edges are not quite square
     Pp = Polygon([p[:2] for p in ps['r'][0]]).union(strip.buffer(.005, join_style=2)).simplify(.01)
     old = ps['a']; resurface(ps, Pp, zp)
     ps['a'] = round(old + sw*(vf - v0)*math.hypot(1, math.hypot(pa, pb)) * 10.7639)
     if pid in SEEN: ps['n'] = 0
     if uid in SEEN: us['n'] = 0
-    Up = Polygon([p[:2] for p in us['r'][0]]).difference(lbox(u0-.01, v0, u1, vf+1)).simplify(.01)
+    Up = Polygon([p[:2] for p in us['r'][0]]).difference(lbox(u0-.01, v0, u1 + .01, vf+1)).simplify(.01)
     if Up.geom_type == 'MultiPolygon': Up = max(Up.geoms, key=lambda g: g.area)
     olda, oarea = us['a'], Polygon([p[:2] for p in us['r'][0]]).area
     resurface(us, Up, zu); us['a'] = round(olda * Up.area / oarea)
-    # cut the body: remove everything above the porch roof plane over the strip
+    # cut the body: everything above the porch roof over the strip, and everything above the
+    # ground in front of the wall past the strip
     V, F, C = b['v'], b['f'], b['c']
     U3, V3 = np.array([U[0], U[1], 0]), np.array([Vv[0], Vv[1], 0])
-    halfs = [(U3, u0 - .02), (-U3, -u1), (V3, v0), (-V3, -(vf + .05)),
-             (np.array([-pa, -pb, 1.]), pc + .02)]
-    nf, nc, kept, cut = [], [], [], 0
+    regions = [[(U3, u0 - .02), (-U3, -us_), (V3, v0), (-V3, -(vf + .05)), (np.array([-pa, -pb, 1.]), pc + .02)]]
+    if u1 > us_ + .05:
+        regions.append([(U3, us_), (-U3, -(u1 + .02)), (V3, v0), (-V3, -(vf + .05)), (np.array([0, 0, 1.]), .02)])
+    nf, nc, cut = [], [], 0
     newtris = []
     for i in range(len(F)//3):
         tri = [np.array(V[F[i*3+k]*3:F[i*3+k]*3+3], float)/100 for k in range(3)]
-        rem, outs = tri, []
-        for n, c in halfs:
-            ins, out = clip(rem, n, c)
-            if len(out) >= 3: outs.append(out)
-            rem = ins
-            if len(rem) < 3: break
-        if len(rem) < 3 or Polygon([(p[0], p[1]) for p in rem]).area < 1e-6 and \
-                max(abs(np.dot(halfs[4][0], p) - halfs[4][1]) for p in rem) < 1e-6 and False:
+        pieces, hit = [tri], False
+        for halfs in regions:
+            nxt = []
+            for piece in pieces:
+                rem, outs = piece, []
+                for n, c in halfs:
+                    ins, out = clip(rem, n, c)
+                    if len(out) >= 3: outs.append(out)
+                    rem = ins
+                    if len(rem) < 3: break
+                if len(rem) >= 3: hit = True; nxt += outs   # the part inside the region goes
+                else: nxt.append(piece)
+            pieces = nxt
+        if not hit:
             nf += F[i*3:i*3+3]; nc.append(C[i]); continue
         cut += 1
-        for o in outs:
-            for t in fan(o): newtris.append((t, C[i]))
-    # new walls: the set-back upper wall and the block's east side above the strip, and the strip's own roof
+        for o in pieces:
+            for t_ in fan(o): newtris.append((t_, C[i]))
     def W(p): return np.array(p, float)
-    wall = 1
+    wall, roofcol = 1, 0
     def at(u, v, f): x, y = wld(u, v); return W([x, y, f(x, y)])
-    a1, a2, b1, b2 = at(u0, v0, zp), at(u1, v0, zp), at(u0, v0, zu), at(u1, v0, zu)
-    e1, e2 = at(u1, vf, zp), at(u1, vf, zu)
-    roofcol = 0
-    for t, col in [([a1, a2, b2], wall), ([a1, b2, b1], wall), ([a2, e1, e2], wall), ([a2, e2, b2], wall)]:
-        newtris += [(t, col), (t[::-1], col)]
-    r1, r2, r3, r4 = (at(u, v, lambda x, y: zp(x, y) - .05) for u, v in ((u0, v0), (u1, v0), (u1, vf), (u0, vf)))
+    g0 = lambda x, y: 0.0
+    def quadw(p1, p2, p3, p4):
+        for t_ in ([p1, p2, p3], [p1, p3, p4]): newtris.extend([(t_, wall), (t_[::-1], wall)])
+    quadw(at(u0, v0, zp), at(us_, v0, zp), at(us_, v0, zu), at(u0, v0, zu))       # upper wall behind the strip
+    if u1 > us_ + .05:
+        quadw(at(us_, v0, g0), at(u1, v0, g0), at(u1, v0, zu), at(us_, v0, zu))  # two-storey wall past the porch
+        quadw(at(us_, v0, g0), at(us_, vf, g0), at(us_, vf, zp), at(us_, v0, zp))  # end of the porch, under its roof
+        quadw(at(u1, v0, g0), at(u1, vf, g0), at(u1, vf, zu), at(u1, v0, zu))      # neighbour's side, now open
+    else:
+        quadw(at(us_, v0, zp), at(us_, vf, zp), at(us_, vf, zu), at(us_, v0, zu))
+    r1, r2, r3, r4 = (at(u, v, lambda x, y: zp(x, y) - .05) for u, v in ((u0, v0), (us_, v0), (us_, vf), (u0, vf)))
     newtris += [([r1, r2, r3], roofcol), ([r1, r3, r4], roofcol), ([r1, r3, r2], roofcol), ([r1, r4, r3], roofcol)]
-    for t, col in newtris:
-        for p in t:
+    for t_, col in newtris:
+        for p in t_:
             V.extend(int(round(q*100)) for q in p); nf.append(len(V)//3 - 1)
         nc.append(col)
     b['f'], b['c'] = nf, nc

@@ -6,6 +6,7 @@ the same angle, into the part of the section that is open to the sky.
 Run after tools/add_decks.py:  python3 tools/fix_labels.py
 """
 import json, math, sys, pathlib
+import numpy as np
 from shapely.geometry import Polygon, Point
 from shapely.ops import unary_union, polylabel
 
@@ -71,11 +72,16 @@ for b in d[:-1]:
     for s in b['s']:
         if s.get('k') in ('deck', 'glass'): continue
         P = Polygon([(p[0], p[1]) for p in s['r'][0]]).buffer(0); zs = plane(s['r'][0]); lifts = []
-        for pt in [P.representative_point()]+[P.buffer(-.15).representative_point()]:
+        for pt in [P.buffer(-.5).representative_point(), P.buffer(-.8).representative_point()]:  # well inside: grown edges reach under eaves
             if pt.is_empty: continue
             for t in tris:
                 zb = bary(pt.x, pt.y, t)
-                if zb is not None and .01 < zb-zs(pt.x, pt.y) < .3: lifts.append(zb-zs(pt.x, pt.y))
+                if zb is None or not .01 < zb-zs(pt.x, pt.y) < .3: continue
+                ga, gb = zs(pt.x+1, pt.y)-zs(pt.x, pt.y), zs(pt.x, pt.y+1)-zs(pt.x, pt.y)
+                (x1, y1, z1), (x2, y2, z2), (x3, y3, z3) = t
+                nt = np.cross([x2-x1, y2-y1, z2-z1], [x3-x1, y3-y1, z3-z1]); nt = nt/np.linalg.norm(nt)
+                ns = np.array([-ga, -gb, 1.])/math.hypot(ga, gb, 1)
+                if abs(np.dot(nt, ns)) > .99: lifts.append(zb-zs(pt.x, pt.y))   # a slab parallel to it
         if not lifts: continue
         dz = max(lifts)+.02
         s['v'] = [v+int(round(dz*100)) if i % 3 == 2 else v for i, v in enumerate(s['v'])]

@@ -69,7 +69,7 @@ for b in d[:-1]:
     V, F = b['v'], b['f']
     tris = [[(V[k*3]/100, V[k*3+1]/100, V[k*3+2]/100) for k in F[j*3:j*3+3]] for j in range(len(F)//3)]
     for s in b['s']:
-        if s.get('k') == 'deck': continue
+        if s.get('k') in ('deck', 'glass'): continue
         P = Polygon([(p[0], p[1]) for p in s['r'][0]]).buffer(0); zs = plane(s['r'][0]); lifts = []
         for pt in [P.representative_point()]+[P.buffer(-.15).representative_point()]:
             if pt.is_empty: continue

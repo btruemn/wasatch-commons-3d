@@ -118,5 +118,58 @@ for pts in ([(*A_, 0), (*B_, 0), (*B_, 3.0)], [(*A_, 0), (*B_, 3.0), (*A_, 3.0)]
 c['f'], c['c'] = nf, nc
 print('removed the gazebo box behind Unit 4:', len(gone), 'faces')
 
+# Unit 4's greenhouse (IMG_0132): a curved glass roof in front of C10, which wraps round its
+# west side. New section C11, glass. The mesh had it as a low box; rebuild it as a glass room.
+import numpy as np
+c = next(x for x in d if x.get('k') == 'C')
+if not any(x['id'] == 'C11' for x in c['s']):
+    T, Nn = np.array([0.973, -0.230]), np.array([-0.230, -0.973])    # along the front, out (S)
+    t0, t1 = -60.10, -56.99                                           # west and east ends
+    nb, nf = -30.43, -28.78                                           # back (C10 eave line), front
+    def P3(t, n, z): x, y = t*T + n*Nn; return [round(float(x), 2), round(float(y), 2), round(z, 2)]
+    # profile: vertical glass to 1.15 m, a quarter-curve over 0.9 m, then nearly flat to the eave
+    prof = [(nf, 1.15)] + [(nf - 0.9*(1 - math.cos(a)), 1.15 + 0.4*math.sin(a)) for a in np.linspace(0, math.pi/2, 7)[1:]] + [(nb, 1.62)]
+    cv, cf, cc = c['v'], c['f'], c['c']
+    foot = Polygon([P3(t0-.15, nf+.15, 0)[:2], P3(t1+.15, nf+.15, 0)[:2], P3(t1+.15, nb, 0)[:2], P3(t0-.15, nb, 0)[:2]])
+    gone = [i for i in range(len(cf)//3) if all(foot.contains(Point(p[0], p[1])) for p in cface(i)) and max(p[2] for p in cface(i)) <= 1.5]
+    keep = [i for i in range(len(cf)//3) if i not in gone]
+    nf_, nc_ = [cf[i*3+k] for i in keep for k in range(3)], [cc[i] for i in keep]
+    def put(tri, col):
+        for t in (tri, tri[::-1]):
+            for p in t:
+                cv.extend(int(round(q*100)) for q in p); nf_.append(len(cv)//3 - 1)
+            nc_.append(col)
+    GL, FR = 4, 5
+    vs, ts = [], []
+    for (na, za), (nb_, zb) in zip(prof, prof[1:]):                  # the curved roof (section surface)
+        q = [P3(t0, na, za), P3(t1, na, za), P3(t1, nb_, zb), P3(t0, nb_, zb)]
+        put([q[0], q[1], q[2]], GL); put([q[0], q[2], q[3]], GL)
+        k = len(vs); vs += [[a, b_, z + .02] for a, b_, z in q]; ts += [k, k+1, k+2, k, k+2, k+3]
+    f = [P3(t0, nf, 0), P3(t1, nf, 0), P3(t1, nf, 1.15), P3(t0, nf, 1.15)]  # front glass
+    put([f[0], f[1], f[2]], GL); put([f[0], f[2], f[3]], GL)
+    for t in (t0, t1):                                                # side glass under the curve
+        for (na, za), (nb_, zb) in zip([(nf, 0)] + prof[:-1], prof):
+            pass
+        pts = [P3(t, n, z) for n, z in prof]
+        base = [P3(t, nf, 0), P3(t, nb, 0)]
+        put([base[0], base[1], pts[-1]], GL)
+        for a, b_ in zip(pts, pts[1:]): put([base[0], a, b_], GL)
+        put([base[0], pts[0], pts[0]], GL)
+    for t in np.linspace(t0, t1, 5):                                  # metal frame ribs
+        for (na, za), (nb_, zb) in zip([(nf, 0)] + prof, prof):
+            a, b_ = P3(t - .03, na, za + .01), P3(t + .03, nb_, zb + .01)
+            m1, m2 = P3(t + .03, na, za + .01), P3(t - .03, nb_, zb + .01)
+            put([a, m1, b_], FR); put([a, b_, m2], FR)
+    c['f'], c['c'] = nf_, nc_
+    outline = [P3(t0, nf, 1.17), P3(t1, nf, 1.17), P3(t1, nb, 1.64), P3(t0, nb, 1.64)]
+    area = sum(math.hypot(nb_-na, zb-za) for (na, za), (nb_, zb) in zip(prof, prof[1:])) * (t1-t0) + 1.15*(t1-t0)
+    tm, w, h = (t0+t1)/2, 1.5, .6
+    lz = lambda n: np.interp(-n, [-x for x, _ in prof][::-1], [z for _, z in prof][::-1]) + .06
+    nm = nf - 1.25
+    c['s'].append({'id': 'C11', 'u': '4', 'k': 'glass', 'a': round(area*10.7639), 's': None, 'd': 'S', 'n': 0, 'c': 0,
+                   'v': [int(round(q*100)) for p in vs for q in p], 't': ts, 'r': [outline + [outline[0]]],
+                   'l': [P3(tm-w/2, nm+h/2, lz(nm+h/2)), P3(tm+w/2, nm+h/2, lz(nm+h/2)), P3(tm+w/2, nm-h/2, lz(nm-h/2)), P3(tm-w/2, nm-h/2, lz(nm-h/2))], 'm': .6})
+    print('C11: greenhouse glass for Unit 4, removed', len(gone), 'mesh faces')
+
 P.write_text('[\n' + ',\n'.join(json.dumps(x, separators=(',', ':')) for x in d) + '\n]\n')
 print('N13', s['a'], 'sqft; removed faces', drop)

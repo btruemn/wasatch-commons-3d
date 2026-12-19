@@ -106,7 +106,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;outline-offset:-4p
 const $=i=>document.getElementById(i),T=window.THREE;
 const DIR={N:'north',NE:'northeast',E:'east',SE:'southeast',S:'south',SW:'southwest',W:'west',NW:'northwest'};
 const AZ={N:0,NE:45,E:90,SE:135,S:180,SW:225,W:270,NW:315};
-const TINT=['#d8a67c','#bd8058','#ecc9a0','#a96f4c','#e0b48f','#c99268'],EST='#a5bccd',SEL='#ffd21f',DECK='#b7c4a3';
+const TINT=['#d8a67c','#bd8058','#ecc9a0','#a96f4c','#e0b48f','#c99268'],EST='#a5bccd',SEL='#ffd21f',DECK='#b7c4a3',GLASS='#9ecbd6';
 const isD=s=>s.k==='deck',roofs=l=>l.filter(s=>!isD(s)),decks=l=>l.filter(isD);
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let B=[],U=[],site,byId={},cur=null,bld=null,mode='b'; // mode b: buildings, u: units; bld is the chosen building or unit
@@ -115,7 +115,7 @@ const G=s=>mode==='u'?s.un:s.b,list=()=>mode==='u'?U:B;
 const uh=u=>/^\d/.test(u.k)?'unit-'+u.k.split(' ')[0]:u.k.toLowerCase().replace(' ','-');
 const uname=u=>/&/.test(u.k)?'Units '+u.k:/^\d/.test(u.k)?'Unit '+u.k:u.k;
 
-const VER='e4a8c623',DATA='model.json?v=e4a8c623'; // VER must match v in model.json; mksite.py sets both
+const VER='a7d2e915',DATA='model.json?v=a7d2e915'; // VER must match v in model.json; mksite.py sets both
 async function start(){
  if(!T||!T.OrbitControls)throw Error('lib');
  let d;for(const c of['no-cache','reload']){const r=await fetch(DATA,{cache:c});if(!r.ok)throw Error('data');d=await r.json();if(d[d.length-1].v===VER)break} // an old saved copy of the data is fetched again
@@ -181,7 +181,7 @@ function build(){
   o.position.copy(P(x,y,h*.15));o.scale.set(r*.16,h*.3,r*.16);o.updateMatrix();tk.setMatrixAt(i,o.matrix)});
  treeM.trunk=tk;treeM.add(tk);sc.add(treeM);
  // buildings
- const PAL=['#c4946e','#eadfc6','#fbf8f0','#a39686'].map(LC);
+ const PAL=['#c4946e','#eadfc6','#fbf8f0','#a39686','#8fb8c4','#6b6f73'].map(LC);
  for(const b of B){
   const v=[],c=[];b.f.forEach((i,j)=>{v.push(b.v[i*3]/100,b.v[i*3+2]/100,-b.v[i*3+1]/100);const q=PAL[b.c[j/3|0]];c.push(q.r,q.g,q.b)});
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));g.computeVertexNormals();
@@ -189,11 +189,11 @@ function build(){
   b.b.forEach(q=>{const x=boxAt(q[0],q[1],q[2],q[3],q[4],q[5],q[6],'#f4f3ee');x.userData.b=b;bodies.push(x)});
   b.p.forEach(q=>quad(q.p,q.t==='solar'?'#25406b':'#5d5149'));
   for(const s of b.s){
-   s.b=b;byId[s.id.toUpperCase().replace(/[^A-Z0-9]/g,'')]=s;(s.al||[]).forEach(x=>byId[x]=s);s.col=s.n===1?EST:s.k==='deck'?DECK:TINT[s.c];
+   s.b=b;byId[s.id.toUpperCase().replace(/[^A-Z0-9]/g,'')]=s;(s.al||[]).forEach(x=>byId[x]=s);s.col=s.n===1?EST:s.k==='deck'?DECK:s.k==='glass'?GLASS:TINT[s.c];
    if(s.k==='deck')deck(s);
    const g=new T.BufferGeometry();const w=[];for(let i=0;i<s.v.length;i+=3)w.push(s.v[i]/100,s.v[i+2]/100,-s.v[i+1]/100);
    g.setAttribute('position',new T.Float32BufferAttribute(w,3));g.setIndex(s.t);g.computeVertexNormals();
-   const m=s.mesh=new T.Mesh(g,new T.MeshLambertMaterial({color:LC(s.col),side:T.DoubleSide}));m.receiveShadow=true;m.userData.s=s;sc.add(m);secs.push(m);
+   const m=s.mesh=new T.Mesh(g,new T.MeshLambertMaterial({color:LC(s.col),side:T.DoubleSide,...(s.k==='glass'?{transparent:true,opacity:.55,depthWrite:false}:{})}));m.receiveShadow=true;m.userData.s=s;sc.add(m);secs.push(m);
    const N=new T.Vector3().fromBufferAttribute(g.attributes.normal,0);if(N.y<0)N.negate();
    const e=[],ix=[];for(const r of s.r)for(let i=0;i<r.length-1;i++){const a=P(...r[i]),q=P(...r[i+1]),d=q.clone().sub(a).normalize(),k=N.clone().cross(d).multiplyScalar(.075),x=d.multiplyScalar(.07),j=e.length/3;
      for(const p of[a.clone().sub(x).sub(k),q.clone().add(x).sub(k),q.clone().add(x).add(k),a.clone().sub(x).add(k)])e.push(p.x,p.y,p.z);ix.push(j,j+1,j+2,j,j+2,j+3)}
@@ -268,8 +268,8 @@ function info(){
  if(!b){const k=B.reduce((a,x)=>a+roofs(x.s).length,0),kd=B.reduce((a,x)=>a+decks(x.s).length,0);n.innerHTML=`<p style="margin:0">${mode==='u'?'Pick a unit, or tap a roof, to see which roof sections cover it.':k+' roof sections and '+kd+' decks on '+B.length+' buildings. Pick a building letter, or tap a roof, to see its number and size.'}</p><p>${matchMedia('(pointer:coarse)').matches?'Drag with one finger to turn. Pinch to zoom. Drag with two fingers to move.':'Drag to turn, scroll to zoom, right-drag to move.'}</p>`;return}
  const tot=b.s.reduce((a,x)=>a+x.a,0);
  n.innerHTML=(s?`<h2><span>${s.id}</span><button id="pv" aria-label="Previous section">‹</button><button id="nx" aria-label="Next section">›</button></h2>
- <dl><div><dt>Size</dt><dd>${s.a.toLocaleString()} sq ft</dd></div>${isD(s)?`<div><dt>Type</dt><dd>Deck</dd></div><div><dt>Open end</dt><dd>${DIR[s.d]}</dd></div>`:`<div><dt>Slope</dt><dd>${s.s===null?'Not measured':s.s+' in 12'}</dd></div><div><dt>Faces</dt><dd>${DIR[s.d]}</dd></div>`}</dl>
- <p>${uname(s.un)}${/^\d/.test(s.un.k)?', building '+s.b.k:''}</p>${isD(s)?'<p>A roof under the decking. Stucco side walls, metal railing at the open end.</p>':''}${s.n===1?'<p>Hidden by trees, so the outline is estimated.</p>':s.n===2?'<p>Narrow strip along the ridge.</p>':s.n===3?'<p>Part of this section runs under the roof above it.</p>':''}${s.al?`<p>Includes what used to be ${s.al.join(' and ')}. The line between them is a gutter.</p>`:''}`
+ <dl><div><dt>Size</dt><dd>${s.a.toLocaleString()} sq ft</dd></div>${isD(s)?`<div><dt>Type</dt><dd>Deck</dd></div><div><dt>Open end</dt><dd>${DIR[s.d]}</dd></div>`:`<div><dt>Slope</dt><dd>${s.k==='glass'?'Curved glass':s.s===null?'Not measured':s.s+' in 12'}</dd></div><div><dt>Faces</dt><dd>${DIR[s.d]}</dd></div>`}</dl>
+ <p>${uname(s.un)}${/^\d/.test(s.un.k)?', building '+s.b.k:''}</p>${isD(s)?'<p>A roof under the decking. Stucco side walls, metal railing at the open end.</p>':''}${s.k==='glass'?'<p>The curved glass roof of the greenhouse. Glass panels in a metal frame, not shingles.</p>':''}${s.n===1?'<p>Hidden by trees, so the outline is estimated.</p>':s.n===2?'<p>Narrow strip along the ridge.</p>':s.n===3?'<p>Part of this section runs under the roof above it.</p>':''}${s.al?`<p>Includes what used to be ${s.al.join(' and ')}. The line between them is a gutter.</p>`:''}`
  :`<h2${mode==='u'&&b.k.length>6?' style="font-size:34px"':''}><span>${mode==='u'?uname(b):'Building '+b.k}</span></h2>${mode==='u'&&UF[b.k]?`<p>${UF[b.k]}</p>`:''}<p>${mode==='u'?`Building ${b.b.k}. `:''}${roofs(b.s).length} roof sections${decks(b.s).length?(decks(b.s).length>1?` and ${decks(b.s).length} decks`:' and a deck'):''}, about ${tot.toLocaleString()} sq ft</p>`)+
  `<div id="list" role="group" aria-label="Roof sections">${b.s.map(x=>`<button data-s="${x.id}" aria-pressed="${x===s}">${x.id}</button>`).join('')}</div>`;
  const a=n.querySelector('#list [aria-pressed=true]');if(a){const l=$('list');if(l.scrollWidth>l.clientWidth)l.scrollLeft=a.offsetLeft-l.offsetLeft-l.clientWidth/2+24}
@@ -301,7 +301,7 @@ cv.addEventListener('pointerdown',e=>{dn=[e.clientX,e.clientY];$('tip').style.di
 cv.addEventListener('pointerup',e=>{if(!dn||e.button)return;const m=Math.hypot(e.clientX-dn[0],e.clientY-dn[1]);dn=null;if(m>6)return;const h=pick(e);if(h){const same=h.b===bld;select(h.s||null,h.b,{stay:!!h.s&&same})}});
 cv.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||dn||!B.length||!cam)return;const h=pick(e),t=$('tip');cv.style.cursor=h?'pointer':'grab';if(h){const r=cv.getBoundingClientRect();t.textContent=h.s?h.s.id+', '+uname(h.s.un).toLowerCase():mode==='u'?uname(h.b):'Building '+h.b.k;t.style.cssText=`display:block;left:${Math.min(e.clientX-r.left,r.width-120)}px;top:${Math.max(e.clientY-r.top,40)}px`}else t.style.display='none'});
 cv.addEventListener('pointerleave',()=>$('tip').style.display='none');
-addEventListener('claude:export',e=>{if(B.length)e.detail.setRows('#list',B.flatMap(b=>b.s.map(s=>({Section:s.id,Unit:s.u,'Sq ft':s.a,Type:isD(s)?'Deck':'Roof',Slope:isD(s)?'Flat':s.s===null?'Not measured':s.s+' in 12',Faces:DIR[s.d],Note:['','Outline estimated, under trees','Narrow strip along ridge','Part runs under the roof above'][s.n]}))))});
+addEventListener('claude:export',e=>{if(B.length)e.detail.setRows('#list',B.flatMap(b=>b.s.map(s=>({Section:s.id,Unit:s.u,'Sq ft':s.a,Type:isD(s)?'Deck':s.k==='glass'?'Glass':'Roof',Slope:isD(s)?'Flat':s.k==='glass'?'Curved glass':s.s===null?'Not measured':s.s+' in 12',Faces:DIR[s.d],Note:['','Outline estimated, under trees','Narrow strip along ridge','Part runs under the roof above'][s.n]}))))});
 start().catch(e=>{const l=$('load');if(l)l.textContent=e.message==='lib'?'The 3D library did not load. Reload the page to try again.':'The model could not be shown. Reload the page, or try a browser with 3D graphics turned on.';console.error(e)});
 }
 </script>

@@ -116,9 +116,45 @@ for bk, pid, uid, sw, U, Vv in PORCHES:
     b['f'], b['c'] = nf, nc
     print(f'{pid}: strip {sw} x {SD} m added, {uid} cut back, {cut} body faces clipped; {pid} now {ps["a"]} sq ft')
 # Units 5 and 6 (IMG_0130): D3 and D5 already have this porch shape, now seen through the tree.
+# Unit 5's own porch (Ben, IMG_0130): a plain rectangular shed roof in the inside corner below
+# D5, against D8's side wall. New section D10. About 3.6 m wide; the mesh had no roof there.
+def add_d10():
+    b = next(x for x in d if x.get('k') == 'D')
+    if any(s['id'] == 'D10' for s in b['s']): return
+    U, Nn = np.array([-0.9, 0.437]), np.array([-0.437, -0.9])     # along the eave (to NW), out (SW)
+    U /= np.linalg.norm(U); Nn /= np.linalg.norm(Nn)
+    u0, u1, vb, vf, zf, k = 44.67, 48.3, -18.82, -16.23, 2.8, 0.3
+    def at(u, v, dz=0.0):
+        x, y = u*U + v*Nn; return [round(float(x), 2), round(float(y), 2), round(zf + k*(vf - v) + dz, 2)]
+    ring = [at(u0, vf), at(u1, vf), at(u1, vb), at(u0, vb)]
+    um, vm, w, h = (u0+u1)/2, (vb+vf)/2, 1.6, .8
+    sec = {'id': 'D10', 'u': '5', 'a': round((u1-u0)*(vf-vb)*math.hypot(1, k)*10.7639), 's': 4, 'd': 'SW', 'n': 0, 'c': 1,
+           'v': [int(round(c*100)) for p in ring for c in p], 't': [0, 1, 2, 0, 2, 3],
+           'r': [ring + [ring[0]]],
+           'l': [at(um+w/2, vm+h/2, .03), at(um-w/2, vm+h/2, .03), at(um-w/2, vm-h/2, .03), at(um+w/2, vm-h/2, .03)], 'm': .8}
+    b['s'].append(sec)
+    V, F, C = b['v'], b['f'], b['c']
+    def tri(pts, col, both=True):
+        for t in ([pts, pts[::-1]] if both else [pts]):
+            for p in t:
+                V.extend(int(round(c*100)) for c in p); F.append(len(V)//3 - 1)
+            C.append(col)
+    r = [at(u, v, -.05) for u, v in ((u0, vf), (u1, vf), (u1, vb), (u0, vb))]
+    tri([r[0], r[1], r[2]], 0); tri([r[0], r[2], r[3]], 0)
+    for uc in (u1 - .1,):                       # one post at the open front corner
+        q = [at(uc + du, vf - .1 + dv) for du, dv in ((-.08, -.08), (.08, -.08), (.08, .08), (-.08, .08))]
+        for i in range(4):
+            a, c2 = q[i], q[(i+1) % 4]
+            lo_a, lo_c = a[:2] + [0], c2[:2] + [0]
+            hi_a, hi_c = a[:2] + [zf - .05], c2[:2] + [zf - .05]
+            tri([lo_a, lo_c, hi_c], 4 if len(PAL_HINT) > 4 else 1); tri([lo_a, hi_c, hi_a], 4 if len(PAL_HINT) > 4 else 1)
+    print('D10: new porch for Unit 5,', sec['a'], 'sq ft')
+PAL_HINT = []
+add_d10()
+
 # B3 (Unit 2) is seen through a tree in IMG_0133 and IMG_0134.
 for b in d[:-1]:
     for s in b['s']:
-        if s['id'] in ('D3', 'D5', 'B3'): s['n'] = 0
+        if s['id'] in ('D3', 'D5', 'B3', 'N1'): s['n'] = 0   # N1: IMG_0142-0144
 
 P.write_text('[\n' + ',\n'.join(json.dumps(x, separators=(',', ':')) for x in d) + '\n]\n')

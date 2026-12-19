@@ -196,5 +196,48 @@ if not any(x['id'] == 'C11' for x in c['s']):
                    'l': [P3(tm-w/2, nm+h/2, lz(nm+h/2)), P3(tm+w/2, nm+h/2, lz(nm+h/2)), P3(tm+w/2, nm-h/2, lz(nm-h/2)), P3(tm-w/2, nm-h/2, lz(nm-h/2))], 'm': .6})
     print('C11: greenhouse glass for Unit 4, removed', len(gone), 'mesh faces')
 
+# N9 doesn't stick out in front of N5 (Ben, IMG_0144): the lower roof N2 runs on up to the
+# two-storey wall there. Cut that triangle out of N9, extend N2 over it, and put a wall between.
+def _plane(r):
+    A = np.array([[p[0], p[1], 1] for p in r]); Z = np.array([p[2] for p in r])
+    a_, b_, c_ = np.linalg.lstsq(A, Z, rcond=None)[0]; return lambda x, y: a_*x + b_*y + c_
+def _resurf(sec, poly, zf):
+    ex = []
+    for tr_ in shapely.constrained_delaunay_triangles(poly).geoms:
+        if tr_.within(poly.buffer(1e-6)): ex += list(tr_.exterior.coords)[:3]
+    sec['v'] = [int(round(q*100)) for x, y in ex for q in (x, y, zf(x, y))]; sec['t'] = list(range(len(ex)))
+    sec['r'] = [[[round(x, 2), round(y, 2), round(zf(x, y), 2)] for x, y in poly.exterior.coords]]
+n9 = next(x for x in b['s'] if x['id'] == 'N9'); n2 = next(x for x in b['s'] if x['id'] == 'N2')
+Ta, Tb, Tc = (-65.17, -38.82), (-65.34, -34.71), (-61.94, -38.07)
+R = Polygon([Ta, Tb, Tc])
+z9, z2 = _plane(n9['r'][0]), _plane(n2['r'][0])
+P9 = Polygon([p[:2] for p in n9['r'][0]]).difference(R.buffer(.01, join_style=2)).simplify(.01)
+if P9.geom_type == 'MultiPolygon': P9 = max(P9.geoms, key=lambda g: g.area)
+o9 = Polygon([p[:2] for p in n9['r'][0]]).area; n9a = n9['a']; _resurf(n9, P9, z9); n9['a'] = round(n9a*P9.area/o9)
+P2 = Polygon([p[:2] for p in n2['r'][0]]).union(R.buffer(.01, join_style=2)).buffer(.02, join_style=2).buffer(-.02, join_style=2).simplify(.02)
+if P2.geom_type == 'MultiPolygon': P2 = max(P2.geoms, key=lambda g: g.area)
+o2 = Polygon([p[:2] for p in n2['r'][0]]).area; n2a = n2['a']; _resurf(n2, P2, z2); n2['a'] = round(n2a*P2.area/o2)
+V, F = b['v'], b['f']
+inner = R.buffer(-.03)
+drop = set()
+for i in range(len(F)//3):
+    q = [[c/100 for c in V[F[i*3+k]*3:F[i*3+k]*3+3]] for k in range(3)]
+    cx, cy, cz = (sum(p[j] for p in q)/3 for j in range(3))
+    if inner.contains(Point(cx, cy)) and cz > z2(cx, cy) - .1: drop.add(i)
+keep = [i for i in range(len(F)//3) if i not in drop]
+nf, nc = [F[i*3+k] for i in keep for k in range(3)], [b['c'][i] for i in keep]
+def put(tri, col):
+    for t in (tri, tri[::-1]):
+        for p in t:
+            V.extend(int(round(q*100)) for q in p); nf.append(len(V)//3 - 1)
+        nc.append(col)
+lo = lambda P_: [P_[0], P_[1], z2(*P_) - .05]
+hi = lambda P_: [P_[0], P_[1], z9(*P_)]
+put([lo(Ta), lo(Tb), lo(Tc)], 0)
+for e0, e1 in ((Ta, Tc), (Ta, Tb)):
+    put([lo(e0), lo(e1), hi(e1)], 1); put([lo(e0), hi(e1), hi(e0)], 1)
+b['f'], b['c'] = nf, nc
+print('N9 cut back in front of N5; N2 runs up to the wall (removed', len(drop), 'faces)')
+
 P.write_text('[\n' + ',\n'.join(json.dumps(x, separators=(',', ':')) for x in d) + '\n]\n')
 print('N13', s['a'], 'sqft; removed faces', drop)

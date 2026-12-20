@@ -94,6 +94,22 @@ for b in d[:-1]:
             U = max(parts, key=lambda g: g.intersection(Ps).area)
         U = Polygon(U.exterior).buffer(.03, join_style=2).buffer(-.03, join_style=2).simplify(.05)
         U = square_corners(U, others)
+        # knock off small teeth (under 10 cm) and fill small dents (under 25 cm) the buffering can
+        # leave on a straight edge
+        for _ in range(10):
+            pts = list(U.exterior.coords)[:-1]; done = False
+            for i in range(len(pts) if len(pts) > 4 else 0):
+                a, c, e = np.array(pts[i-1]), np.array(pts[i]), np.array(pts[(i+1) % len(pts)])
+                ae = e - a; L_ = np.linalg.norm(ae)
+                if L_ < .1: continue
+                h = abs(ae[0]*(c-a)[1] - ae[1]*(c-a)[0]) / L_
+                if h < .25 and h*L_/2 < .08:
+                    Q = Polygon(pts[:i] + pts[i+1:])
+                    if not Q.is_valid or not Q.contains(Ps.buffer(-.05)): continue
+                    if Q.area > U.area and Q.difference(U).intersection(others).area > .01: continue
+                    if Q.area < U.area and h > .1: continue     # cut off only small teeth; fill dents up to 25 cm
+                    U = Q; done = True; break
+            if not done: break
         if U.geom_type != 'Polygon' or U.area < Ps.area * 1.01 or not U.contains(Ps.buffer(-.05)): continue
         ex = []
         for t in shapely.constrained_delaunay_triangles(U).geoms:

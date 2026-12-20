@@ -27,6 +27,7 @@ PORCHES = [('L', 'L1', 'L3', SW, E_, N_), ('L', 'L2', 'L5', SW, E_, N_), ('L', '
            ('L', 'L7', 'L11', SW, E_, N_), ('M', 'M1', 'M3', SW, E_, N_), ('M', 'M2', 'M4', SW, E_, N_),
            ('J', 'J7', 'J8', SW, E_, S_), ('J', 'J11', 'J12', SW, E_, S_), ('J', 'J9', 'J10', SW, E_, S_),
            ('E', 'E1', 'E2', SW, S_, W_)]
+PIDS = {p[1] for p in PORCHES}
 SEEN = {'L1', 'J11', 'J12', 'E1'}          # were marked estimated; the photos now show them
 
 def plane(r):
@@ -82,6 +83,14 @@ for bk, pid, uid, sw, U, Vv in PORCHES:
     lup = [loc(p[0], p[1]) for p in us['r'][0]]
     fwd = [q[0] for q in lup if q[1] > vf - SD + .3 and q[0] > ue - .2]
     u0, v0 = ue, vf - SD
+    # The upper floor's set-back wall lines up with the back of the next porch along (the mesh
+    # shows it 0.1-0.2 m off SD), so the two-storey walls meet without a notch or a stub (Ben).
+    for o in b['s']:
+        if o['id'] == pid or o['id'] not in PIDS: continue
+        lo = [loc(p[0], p[1]) for p in o['r'][0]]
+        if not (ue < min(q[0] for q in lo) < ue + 8): continue
+        vb = min(q[1] for q in lo)
+        if abs(vb - v0) < .3: v0 = vb
     u1 = max(fwd) if fwd else ue + BAY                    # far end of the upper block's front
     us_ = min(u0 + BAY, u1)                               # end of the porch strip
     sw = us_ - u0
@@ -137,6 +146,27 @@ for bk, pid, uid, sw, U, Vv in PORCHES:
         cut += 1
         for o in pieces:
             for t_ in fan(o): newtris.append((t_, C[i]))
+    # the upper roof's eave ran on 0.3-0.5 m past the block's end; now that the block's front
+    # is cut back, that end of eave and its trim stuck out as a stub at the corner (Ben)
+    def stub(q):
+        lq = [loc(p[0], p[1]) for p in q]; c_ = sum(q)/3; zc = zu(c_[0], c_[1])
+        return (all(u1 - .3 <= a <= u1 + .55 and v0 - .35 <= bb <= v0 + .05 for a, bb in lq)
+                and u1 - .05 <= sum(a for a, _ in lq)/3 and all(zc - .7 <= p[2] <= zc + .15 for p in q))
+    gone = []                               # the stub's pieces: the wall closes over just them
+    if u1 > us_ + .05:
+        keep_ = []
+        for i in range(len(nc)):
+            q = [np.array(V[nf[i*3+k]*3:nf[i*3+k]*3+3], float)/100 for k in range(3)]
+            if stub(q): gone += q
+            else: keep_.append(i)
+        cut += len(nc) - len(keep_)
+        nf = [nf[i*3+k] for i in keep_ for k in range(3)]; nc = [nc[i] for i in keep_]
+        nt = []
+        for t_, col in newtris:
+            q = [np.array(p, float) for p in t_]
+            if stub(q): gone += q
+            else: nt.append((t_, col))
+        newtris = nt
     def W(p): return np.array(p, float)
     wall, roofcol = 1, 0
     def at(u, v, f): x, y = wld(u, v); return W([x, y, f(x, y)])
@@ -146,6 +176,10 @@ for bk, pid, uid, sw, U, Vv in PORCHES:
     quadw(at(u0, v0, zp), at(us_, v0, zp), at(us_, v0, zu), at(u0, v0, zu))       # upper wall behind the strip
     if u1 > us_ + .05:
         quadw(at(us_, v0, g0), at(u1, v0, g0), at(u1, v0, zu), at(us_, v0, zu))  # two-storey wall past the porch
+        if gone:                                                                  # and where the eave stub was
+            ug = max(loc(p[0], p[1])[0] for p in gone); zlo = min(p[2] for p in gone); zhi = max(p[2] for p in gone)
+            zs, zt = (lambda x, y: zlo), (lambda x, y: zhi + .05)
+            quadw(at(u1, v0, zs), at(ug, v0, zs), at(ug, v0, zt), at(u1, v0, zt))
         quadw(at(us_, v0, g0), at(us_, vw, g0), at(us_, vw, zp), at(us_, v0, zp))  # end of the porch, under its roof
         if vf - vw > .05:                                                          # and its eave fascia
             zl = lambda x, y: zp(x, y) - .22
@@ -175,7 +209,7 @@ for bk, pid, uid, sw, U, Vv in PORCHES:
             V.extend(int(round(q*100)) for q in p); nf.append(len(V)//3 - 1)
         nc.append(col)
     b['f'], b['c'] = nf, nc
-    print(f'{pid}: front wall {vf - vw:.2f} m behind the eave;', end=' ')
+    print(f'{pid}: strip depth {vf - v0:.2f} m, front wall {vf - vw:.2f} m behind the eave;', end=' ')
     print(f'{pid}: strip {sw} x {vf - v0:.2f} m added, {uid} cut back, {cut} body faces clipped; {pid} now {ps["a"]} sq ft')
 # Units 5 and 6 (IMG_0130): D3 and D5 already have this porch shape, now seen through the tree.
 # Unit 5's own porch (Ben, IMG_0130): a plain rectangular shed roof in the inside corner below

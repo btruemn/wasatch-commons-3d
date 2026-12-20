@@ -24,7 +24,7 @@ def square_corners(U, others, short=.45):
     for _ in range(20):
         pts = list(U.exterior.coords)[:-1]; n = len(pts); done = False
         for i in range(n):
-            for m in (1, 2, 3):
+            for m in (1, 2, 3, 4):
                 if m + 3 > n: break
                 ch = [pts[(i+j) % n] for j in range(m+1)]
                 if any(math.dist(ch[j], ch[j+1]) > short for j in range(m)): continue
@@ -34,7 +34,7 @@ def square_corners(U, others, short=.45):
                 cr = d1[0]*d2[1]-d1[1]*d2[0]
                 if abs(cr) < math.sin(math.radians(30))*np.linalg.norm(d1)*np.linalg.norm(d2): continue
                 s_ = ((b0-a0)[0]*d2[1]-(b0-a0)[1]*d2[0])/cr; X = a0+s_*d1
-                if max(math.dist(X, q) for q in ch) > .6: continue
+                if max(math.dist(X, q) for q in ch) > .8: continue
                 new = [pts[(i+j) % n] for j in range(m+1, n)] + [tuple(X)]
                 Q = Polygon(new)
                 if not Q.is_valid or not 0 < Q.area-U.area < .3 or Q.difference(U).intersection(others).area > .01: continue
@@ -84,7 +84,9 @@ for b in d[:-1]:
             U = max(parts, key=lambda g: g.intersection(Ps).area)
         U = Polygon(U.exterior).buffer(.03, join_style=2).buffer(-.03, join_style=2)
         # square off the mesh's ragged eave edge: fill notches and trim spikes under 0.7 m
-        U = U.buffer(R, join_style=2).buffer(-R, join_style=2).buffer(-R, join_style=2).buffer(R, join_style=2)
+        # (a low mitre limit, so a sharp inside corner can't throw out a spike, as it did at L13)
+        U = U.buffer(R, join_style=2, mitre_limit=1.5).buffer(-R, join_style=2, mitre_limit=1.5)
+        U = U.buffer(-R, join_style=2, mitre_limit=1.5).buffer(R, join_style=2, mitre_limit=1.5)
         U = unary_union([U, Ps]).difference(others)
         if U.geom_type != 'Polygon':
             parts = [g for g in getattr(U, 'geoms', []) if g.geom_type == 'Polygon']

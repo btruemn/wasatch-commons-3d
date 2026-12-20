@@ -246,8 +246,47 @@ uE = -70.72
 wall(uE, 16.9, uE, 21.62, z9)                         # under N9's edge
 wall(uE, 21.62, uE, 24.15, lambda x, y: z5(x, y))     # under N5's eave
 wall(-70.72, 18.8, -60.7, 18.8, lambda x, y: z4(x, y) - .02)   # clerestory wall to N4
+# the east end, under N4's eave: close the small see-through gap between N2 and N4 (Ben)
+put([[*to(-60.98, 18.5), 6.02], [*to(-60.97, 18.2), 6.24], [*to(-60.67, 18.81), 6.32]])
+# The ledge at the foot of the N5/N7 gable (Ben: "this roof doesn't exist"). The mesh had a
+# 0.3-0.7 m sloped shelf between the gable wall (v 23.88) and the top of N3, and the wall below
+# stood 0.3 m forward of the gable. Take the shelf out, bring the wall below back into the gable's
+# plane, and run N3 (and the corner of N1) up to that wall.
+GV = 23.88
+def uvz(i):
+    q = [[c/100 for c in V[nf[i*3+k]*3:nf[i*3+k]*3+3]] for k in range(3)]
+    return [(*fr(p[0], p[1]), p[2]) for p in q]
+ledge = set()
+for i in range(len(nf)//3):
+    q = uvz(i); col = nc[i]
+    us, vs, zs = [p[0] for p in q], [p[1] for p in q], [p[2] for p in q]
+    inbox = lambda u0, u1, v0, v1, z0, z1: min(us) >= u0 and max(us) <= u1 and min(vs) >= v0 and max(vs) <= v1 and min(zs) >= z0 and max(zs) <= z1
+    if col in (0, 2) and inbox(-76.05, -70.74, 23.84, 24.56, 4.0, 4.52): ledge.add(i)
+    if col == 1 and inbox(-73.75, -73.69, 24.15, 24.56, 2.6, 4.3): ledge.add(i)      # riser walls of the shelf
+    if col == 1 and inbox(-73.75, -71.0, 24.5, 24.57, 2.6, 4.1): ledge.add(i)
+keep2 = [i for i in range(len(nf)//3) if i not in ledge]
+nf, nc = [nf[i*3+k] for i in keep2 for k in range(3)], [nc[i] for i in keep2]
+for j in range(len(V)//3):                     # the wall below, from v 24.17 back to the gable
+    x, y, z = V[j*3]/100, V[j*3+1]/100, V[j*3+2]/100; u, v = fr(x, y)
+    if -76.05 <= u <= -73.69 and abs(v - 24.175) < .02 and z <= 4.25:
+        nx, ny = to(u, GV); V[j*3], V[j*3+1] = int(round(nx*100)), int(round(ny*100))
+        if z > 4.2: V[j*3+2] = 449
+z3 = lambda u: 2.65 + (u + 73.72)*(4.01 - 2.65)/(73.72 - 71.08)          # N3, rising along u
+z1 = lambda u: 4.09 - (u + 71.11)*(4.09 - 2.76)/(71.11 - 68.57)          # N1, falling along u
+def roofq(ua, ub, va, vb, zf):
+    P = [[*to(u, v), zf(u)] for u, v in ((ua, va), (ub, va), (ub, vb), (ua, vb))]
+    put([P[0], P[1], P[2]], 0); put([P[0], P[2], P[3]], 0)
+roofq(-73.72, -71.07, GV, 24.56, z3)
+roofq(-71.07, -70.72, GV, 24.56, z1)
+for zf, ua, ub in ((z3, -73.72, -71.07), (z1, -71.07, -70.72)):
+    for a_, b_ in zip(np.linspace(ua, ub, 6), np.linspace(ua, ub, 6)[1:]):
+        P0, P1 = to(a_, GV), to(b_, GV)
+        put([[*P0, zf(a_) - .03], [*P1, zf(b_) - .03], [*P1, 4.5]]); put([[*P0, zf(a_) - .03], [*P1, 4.5], [*P0, 4.5]])
+# and the corner between the gable's end (u -71.06) and the junction wall, up to N5's eave
+P0, P1 = to(-71.07, GV), to(-70.72, GV)
+put([[*P0, 4.45], [*P1, 4.0], [*P1, z5(*P1) - .03]]); put([[*P0, 4.45], [*P1, z5(*P1) - .03], [*P0, 5.4]])
 b['f'], b['c'] = nf, nc
-print('N2/N5/N9 junction: removed', len(drop), 'stray faces, added clean walls')
+print('N2/N5/N9 junction: removed', len(drop), 'stray faces, added clean walls; gable ledge:', len(ledge), 'faces')
 
 P.write_text('[\n' + ',\n'.join(json.dumps(x, separators=(',', ':')) for x in d) + '\n]\n')
 print('N13', s['a'], 'sqft; removed faces', drop)

@@ -99,9 +99,22 @@ for bk, pid, uid, sw, U, Vv in PORCHES:
     # ground in front of the wall past the strip
     V, F, C = b['v'], b['f'], b['c']
     U3, V3 = np.array([U[0], U[1], 0]), np.array([Vv[0], Vv[1], 0])
+    # where the ground-floor front wall stands under the strip (set back from the eave): the
+    # porch's end wall stops there, so no thin plate sticks out under the eave (Ben)
+    vw = None
+    for i in range(len(F)//3):
+        q = np.array([V[F[i*3+k]*3:F[i*3+k]*3+3] for k in range(3)], float)/100
+        n = np.cross(q[1]-q[0], q[2]-q[0]); L = np.linalg.norm(n)
+        if L < 1e-6: continue
+        n /= L
+        if abs(n[2]) > .1 or abs(np.dot(n, V3)) < .9: continue
+        c = q.mean(0); cu, cv = loc(c[0], c[1])
+        if not (u0 + .1 < cu < us_ + .05 and v0 + .2 < cv < vf + .01 and q[:, 2].min() < 1.0): continue
+        vw = cv if vw is None else max(vw, cv)
+    vw = vf if vw is None else vw
     regions = [[(U3, u0 - .02), (-U3, -us_), (V3, v0), (-V3, -(vf + .05)), (np.array([-pa, -pb, 1.]), pc + .02)]]
     if u1 > us_ + .05:
-        regions.append([(U3, us_), (-U3, -(u1 + .02)), (V3, v0), (-V3, -(vf + .05)), (np.array([0, 0, 1.]), .02)])
+        regions.append([(U3, us_), (-U3, -(u1 + .02)), (V3, v0), (-V3, -(vf + .05)), (np.array([0, 0, 1.]), -.01)])
     nf, nc, cut = [], [], 0
     newtris = []
     for i in range(len(F)//3):
@@ -133,7 +146,10 @@ for bk, pid, uid, sw, U, Vv in PORCHES:
     quadw(at(u0, v0, zp), at(us_, v0, zp), at(us_, v0, zu), at(u0, v0, zu))       # upper wall behind the strip
     if u1 > us_ + .05:
         quadw(at(us_, v0, g0), at(u1, v0, g0), at(u1, v0, zu), at(us_, v0, zu))  # two-storey wall past the porch
-        quadw(at(us_, v0, g0), at(us_, vf, g0), at(us_, vf, zp), at(us_, v0, zp))  # end of the porch, under its roof
+        quadw(at(us_, v0, g0), at(us_, vw, g0), at(us_, vw, zp), at(us_, v0, zp))  # end of the porch, under its roof
+        if vf - vw > .05:                                                          # and its eave fascia
+            zl = lambda x, y: zp(x, y) - .22
+            quadw(at(us_, vw, zl), at(us_, vf, zl), at(us_, vf, zp), at(us_, vw, zp))
         # the neighbour's side at u1, now open: wall only up to the neighbour's own roof there,
         # so nothing stands up as a loose fin (Ben); at an end unit there is no neighbour
         def top_beyond(v):
@@ -159,6 +175,7 @@ for bk, pid, uid, sw, U, Vv in PORCHES:
             V.extend(int(round(q*100)) for q in p); nf.append(len(V)//3 - 1)
         nc.append(col)
     b['f'], b['c'] = nf, nc
+    print(f'{pid}: front wall {vf - vw:.2f} m behind the eave;', end=' ')
     print(f'{pid}: strip {sw} x {vf - v0:.2f} m added, {uid} cut back, {cut} body faces clipped; {pid} now {ps["a"]} sq ft')
 # Units 5 and 6 (IMG_0130): D3 and D5 already have this porch shape, now seen through the tree.
 # Unit 5's own porch (Ben, IMG_0130): a plain rectangular shed roof in the inside corner below

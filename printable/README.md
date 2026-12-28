@@ -13,6 +13,6 @@ Each model is a single closed, watertight solid that sits flat on the bed, with 
 One colour; no supports should be needed except under the eaves if your printer struggles with 1.5 mm overhangs.
 
 Made from `roofs/model.json` by `tools/make_prints.py` (run `python tools/make_prints.py printable` to rebuild).
-Porch strips, C10's west end, C11, D10 and N13 are sized from ground photos: fine for a model, not for ordering materials.
+Porch strips, C10's west end, C11, D9 (was D10) and N13 are sized from ground photos: fine for a model, not for ordering materials.
 
 3D shapes measured from Google 3D imagery (© Google) and OpenStreetMap data (© OpenStreetMap contributors).

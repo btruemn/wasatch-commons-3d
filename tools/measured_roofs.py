@@ -75,10 +75,26 @@ def label(P, z, sid, up, right, cap, keep):   # biggest upright label that fits,
     c, h = best; return [[*W(p), z(p)+.045] for p in (c-right*h*asp/2-up*h/2, c+right*h*asp/2-up*h/2, c+right*h*asp/2+up*h/2, c-right*h*asp/2+up*h/2)], h
 
 
+def band(P, z, W, width=.1, hidden=None, lift=.03):   # the dark line around a roof section: a flat band that starts exactly at its edge and lies inside it, in mm
+    g = P.difference(P.buffer(-width, join_style=2), grid_size=1e-4); g = g if hidden is None else g.difference(hidden, grid_size=1e-4); vs, ts = {}, []
+    for q in polys(g):
+        if q.area < .002: continue
+        for t3 in shapely.constrained_delaunay_triangles(q).geoms:
+            for p in list(shapely.geometry.polygon.orient(t3, 1).exterior.coords)[:3]: ts.append(vs.setdefault(tuple(int(round(x*1000)) for x in (*W(p), z(p)+lift)), len(vs)))
+    return [x for p in vs for x in p], ts
+
+
 report = []
 for b in OLD[:-1]:
     k = b['k']; N = NEW[k]; t = math.radians(N['deg']); M2 = np.array([[math.cos(t), math.sin(t)], [-math.sin(t), math.cos(t)]]); org = np.array(N['o'])
     W = lambda p: tuple(np.asarray(p[:2], float)@M2+org)
+    lift = N.get('lift', 0)   # the page has flat ground; a building whose own ground is lower is raised to stand on it
+    if lift:
+        N = json.loads(json.dumps(N))
+        for s in N['s'].values(): s['c'] += lift
+        for q in N.get('box', []): q[4] += lift
+        for q in N.get('deck', {}).values(): q['z'] += lift
+        if N.get('glass'): N['glass']['dz'] += lift
     S = {n: (shapely.geometry.polygon.orient(Polygon(s['p']), 1), (lambda p, i=0 if s['ax'] == 'u' else 1, g=s['g'], c=s['c']: g*p[i]+c), s) for n, s in N['s'].items()}
     body = Body(); oldS = {s['id']: s for s in b['s']}; assert set(S) == {n for n, s in oldS.items() if 'k' not in s}, set(S) ^ set(oldS)
     decks = {'Deck '+u: d for u, d in N.get('deck', {}).items()}; boxes = [box(q[0]-.1, q[2]-.1, q[1]+.1, q[3]+.1) for q in N.get('box', [])]
@@ -154,7 +170,10 @@ for b in OLD[:-1]:
             g = max(polys(g.buffer(.02, join_style=2).buffer(-.02, join_style=2)), key=lambda q: q.area); g = straight(g, unary_union([wall[m] for m in near[n][1]]+[Polygon()]))
         full[n] = shapely.geometry.polygon.orient(Polygon(g.exterior).simplify(.012), 1)
     cells = []; porch = [box(q[0], q[2], q[1], q[3]) for q in opened.values()]
+    shed = N.get('shed', [])   # a separate small building: walls straight up to the roof's own edge, thin roof, not joined to the house
+    for n in shed: full[n] = S[n][0]
     for n, (P, z, s) in S.items():
+        if n in shed: body.solid(P, lambda p: z(p)-.07, z, 0, 0, 0); body.solid(P.buffer(-.02, join_style=2), lambda p: 0, lambda p: z(p)-.05, 1, 1, 1); continue
         body.solid(full[n], lambda p: z(p)-SLAB, z, 2, 0, 2)
         if n in strips: continue
         # a lower neighbour's wall is left out, so the upper wall stays one flat face above the lower roof
@@ -170,10 +189,13 @@ for b in OLD[:-1]:
             q = [-99, -99, 99, 99]; q[i], q[i+2] = sorted((low, low+math.copysign(back[n], s['g']))); cell = cell.difference(box(*q))
         if n in face_: cell = cell.difference(face_[n])
         if n in opened:   # a porch: open below, closed only between the beam and the roof
-            u0, u1, v0, v1 = opened[n]; o_ = box(u0, v0, u1, v1); beam = min(z(p) for p in P.exterior.coords)-SLAB-.12
-            body.solid(tidy(cell.intersection(o_), .2) if k != 'N' else cell.intersection(o_), lambda p: beam, lambda p: max(beam+.02, z(p)-SLAB/2), 1, 1, 1); cell = cell.difference(o_)
+            u0, u1, v0, v1 = opened[n]; o_ = box(u0, v0, u1, v1); beam = min(z(p) for p in (P if k == 'N' else max(polys(P.intersection(o_)), key=lambda g: g.area)).exterior.coords)-SLAB-.12
+            body.solid(tidy(cell.intersection(o_), .2) if k != 'N' else cell.intersection(o_), lambda p: beam, lambda p: max(beam+.02, z(p)-SLAB/2), 1, 1, 1); cell_ = cell.intersection(o_); cell = cell.difference(o_)
             for q in N['post']:
-                if P.buffer(.1).contains(shapely.Point(q)) and o_.contains(shapely.Point(q)): body.solid(shapely.Point(q).buffer(.1, cap_style=3), lambda p: 0, lambda p: beam+.01, 5, 5, 5)
+                if P.buffer(.1).contains(shapely.Point(q)) and o_.contains(shapely.Point(q)): 
+                    post = shapely.Point(q).buffer(.14, cap_style=3); out = post.difference(full[n].buffer(-.03, join_style=2)).area
+                    print('post', k, n, q, 'gap closed %.2f' % (z(q)-SLAB-beam-.01), 'under beam' if cell_.contains(post) else 'clear of beam', 'STICKS OUT %.3f' % out if out > .001 else '')
+                    body.solid(post, lambda p: 0, lambda p: z(p)-SLAB/2, 5, 5, 5)   # up into the roof itself, so it never stops short
         body.solid(cell, lambda p: 0, lambda p: z(p)-SLAB/2, 1, 1, 1)
         cells.append(cell)
     solidw = unary_union(cells); grooves = solidw.buffer(.45, join_style=2).buffer(-.45, join_style=2).difference(unary_union([solidw.buffer(.002, join_style=2)]+[Q.buffer(.4) for Q in porch])).intersection(everything)
@@ -216,6 +238,7 @@ for b in OLD[:-1]:
             s.update(z=round(zf, 2), lc=[*[round(x, 3) for x in W(m)], round(lw, 3), round(lh, 3), round(float(UP[0]), 4), round(float(UP[1]), 4)], a=int(round(floor.area*SQFT/5)*5), n=0)
             rt = np.array([up[1], -up[0]]); L = [[*W(p), zf+.06] for p in (m-rt*lw/2-up*lh/2, m+rt*lw/2-up*lh/2, m+rt*lw/2+up*lh/2, m-rt*lw/2+up*lh/2)]
             face = -UP; P, z = floor, (lambda p: zf+.04); s['s'] = None
+            s['e'], s['et'] = band(floor.buffer(-.01, join_style=2), z, W)
         else:
             P, z, q = S[n]; seen = P; P = full[n]; i = 0 if q['ax'] == 'u' else 1; down = np.zeros(2); down[i] = -np.sign(q['g']); face = down@M2
             l = np.array(o['l']); u = np.array([(l[3]-l[0])[:2]@M2[0], (l[3]-l[0])[:2]@M2[1]]); up = np.zeros(2); j = int(np.abs(u).argmax()); up[j] = np.sign(u[j]); rt = np.array([up[1], -up[0]])
@@ -226,22 +249,50 @@ for b in OLD[:-1]:
             s.update(a=int(round(P.area*math.hypot(1, q['g'])*SQFT/5)*5), s=int(q['in12']) if q['in12'] == int(q['in12']) else q['in12'], m=round(h, 2))
             s['n'] = 2 if n in strips else 3 if P.area > seen.area+.5 else 0
             c = list(P.exterior.coords)
+            under = []   # tucked right up under a neighbour's roof: nothing to outline there
+            for m in S:
+                q = shapely.MultiPolygon(polys(S[m][0].intersection(P)))
+                if m != n and q.area > .001:
+                    for w_ in (not_below(S[m][1], lambda p: z(p)+.27), not_below(z, lambda p: S[m][1](p)-.05)): q = shapely.MultiPolygon(polys(q.intersection(w_, grid_size=1e-4)))
+                    under += polys(q)
+            tucked = unary_union([Polygon()]+[q.buffer(.002, join_style=2) for q in under]); s['e'], s['et'] = band(P, z, W, hidden=tucked)
         s['d'] = DIRS[round(math.degrees(math.atan2(face[1], face[0]))/45) % 8]
         if o['d'] != s['d']: report.append(f"{n} faces {o['d']} -> {s['d']}")
         vs, ts = [], []
-        for t3 in shapely.constrained_delaunay_triangles(P).geoms:
+        for part in [P] if s.get('k') == 'deck' or tucked.is_empty else polys(P.difference(tucked, grid_size=1e-4)):   # the coloured surface leaves out what is tucked under a neighbour, so it cannot show through
+          for t3 in shapely.constrained_delaunay_triangles(part).geoms:
             for p in list(shapely.geometry.polygon.orient(t3, 1).exterior.coords)[:3]:
                 if p not in vs: vs.append(p)
                 ts.append(vs.index(p))
-        s['v'] = [int(round(x*100)) for p in vs for x in (*W(p), z(p))]; s['t'] = ts; s['r'] = [[[round(x, 2) for x in (*W(p), z(p))] for p in c]]; s['l'] = [[round(float(x), 3) for x in p] for p in L]
+        s['v'] = [int(round(x*100)) for p in vs for x in (*W(p), z(p)+(0 if s.get('k') == 'deck' else .015))]; s['t'] = ts; s['r'] = [[[round(x, 2) for x in (*W(p), z(p))] for p in c]]; s['l'] = [[round(float(x), 3) for x in p] for p in L]
         secs.append(s)
     if glass:   # the greenhouse keeps its curved shape, moved and stretched to its measured footprint
         g = next(s for s in secs if s.get('k') == 'glass'); r = np.array([p for q in g['r'] for p in q]); th = math.radians(glass['olddeg']); R0 = np.array([[math.cos(th), math.sin(th)], [-math.sin(th), math.cos(th)]]); uv = r[:, :2]@R0.T; a0, a1 = uv.min(0), uv.max(0); b0, b1 = np.array(glass['b'][::2]), np.array(glass['b'][1::2])
+        g_old = [p for q in g['r'] for p in q]
         def mv(p): q = (np.array(p[:2])@R0.T-a0)/(a1-a0)*(b1-b0)+b0; return (*W(q), p[2]+glass['dz'])
         g['v'] = [int(round(x*100)) for i in range(0, len(g['v']), 3) for x in mv([q/100 for q in g['v'][i:i+3]])]; g['r'] = [[[round(x, 2) for x in mv(p)] for p in q] for q in g['r']]; g['l'] = [[round(x, 3) for x in mv(p)] for p in g['l']]
+        Vg = [tuple(mv(p)) for p in g_old]; Uv = [((np.array(p[:2])-org)@M2.T) for p in Vg]   # its outline follows the curve
+        ends = [sorted({(round(float(q[1]), 3), round(p[2], 3)) for p, q in zip(Vg, Uv) if abs(q[0]-e) < .06}) for e in (b0[0], b1[0])]; e, et = [], []
+        def quad(ps): j = len(e)//3; e.extend(int(round(x*1000)) for u, v, h in ps for x in (*W((u, v)), h+.02)); et.extend((j, j+1, j+2, j, j+2, j+3))
+        for u, w_, prof in ((b0[0], .1, ends[0]), (b1[0], -.1, ends[1])):
+            for (v0, h0), (v1, h1) in zip(prof, prof[1:]): quad([(u, v0, h0), (u+w_, v0, h0), (u+w_, v1, h1), (u, v1, h1)])
+        for prof in (ends[0], ends[0][::-1]):   # front and back edge: the first .1 m along the curve
+            left = .1
+            for (v0, h0), (v1, h1) in zip(prof, prof[1:]):
+                L_ = math.hypot(v1-v0, h1-h0); f = min(1, left/L_); v1, h1 = v0+(v1-v0)*f, h0+(h1-h0)*f; quad([(b0[0]+.1, v0, h0), (b1[0]-.1, v0, h0), (b1[0]-.1, v1, h1), (b0[0]+.1, v1, h1)]); left -= L_
+                if left <= .001: break
+        g['e'], g['et'] = e, et
         V = np.array(b['v']).reshape(-1, 3)/100
         for i, c in enumerate(b['c']):
-            if c in (4, 5): body.tri(*[mv(V[j]) for j in b['f'][3*i:3*i+3]], c)
+            if c not in (4, 5): continue
+            T3 = [V[j] for j in b['f'][3*i:3*i+3]]; uvs = [(np.array(p[:2])@R0.T-a0)/(a1-a0) for p in T3]
+            if max(max(abs(q-.5)) for q in uvs) > .55: continue   # an old porch post, not part of the greenhouse
+            body.tri(*[(*mv(p)[:2], 0 if p[2] < .05 else mv(p)[2]) for p in T3], c)
+        side = [mv(p) for p in g_old if abs(((np.array(p[:2])@R0.T-a0)/(a1-a0))[0]) < .02]; side.sort(key=lambda p: ((np.array(p[:2])-org)@M2.T)[1])   # the left end, from the front to the house
+        F = (*side[0][:2], 0)
+        for p, q in zip([(*side[0][:2], 0)]+side, side+[(*side[-1][:2], 0)]): body.tri(F, p, q, 4); body.tri(q, p, F, 4)
+        body.solid(box(b0[0]-.03, b0[1]-.05, b1[0]+.05, b1[1]).difference(box(b0[0]+.1, b0[1]+.1, b1[0]-.1, 99)), lambda p: 0, lambda p: .35, 1, 1, 1)   # low stucco wall it stands on
+        if 'fill' in glass: z = S['C10'][1]; q = glass['fill']; body.solid(box(q[0], q[2], q[1], q[3]), lambda p: 0, lambda p: z(p)-SLAB/2, 1, 1, 1)   # house wall it is built against
 
     bx = []
     for u0, u1, v0, v1, top in N.get('box', []):

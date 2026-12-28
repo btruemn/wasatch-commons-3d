@@ -202,18 +202,20 @@ for b in OLD[:-1]:
                 p0, p1 = np.array(d['w'][0], float), np.array(d['w'][1], float); dr = p1-p0; t = (house[ax]+sg*inn-p0[ax])/dr[ax]; p1 = p0+dr*t; mid = np.array(p0); mid[a] = (lo[a]+hi[a])/2; far = np.array(mid); far[ax] = p1[ax]; wedge = Polygon([p0, p1, far, mid]).buffer(0); d = dict(d, w=[p0.tolist(), p1.tolist()])
             room = unary_union([rect(-inn-.05, dep-d['room'], lo[a], hi[a])]+([wedge] if wedge else [])); room = max(polys(room.buffer(.01, join_style=2).buffer(-.01, join_style=2)), key=lambda g: g.area)
             body.solid(room, lambda p: 0, lambda p: zf, 1, 3, 1); body.solid(rect(dep-d['room']-.05, dep, lo[a], hi[a]), lambda p: zf-.28, lambda p: zf-.005, 1, 3, 2)
-            half = dep-1.75
+            half = dep-1.75; EAR = .05; f0w = abs(d['w'][0][ax]-house[ax]) if d['w'] else 0
             for s0, s1 in ((lo[a], lo[a]+T_), (hi[a]-T_, hi[a])):   # stucco side walls: tall by the house, low further out
                 near_w = wedge is not None and abs((s0+s1)/2-d['w'][0][a]) < .5; f0 = abs(d['w'][0][ax]-house[ax]) if near_w else -inn
                 body.solid(rect(f0, half, s0, s1), lambda p: zf-.05, lambda p: zf+.95, 1, 1, 1); body.solid(rect(half, dep-d['room'], s0, s1), lambda p: zf-.05, lambda p: zf+.6, 1, 1, 1)
             if d['w']: body.solid(LineString(d['w']).buffer(.1, cap_style=2), lambda p: zf-.05, lambda p: zf+.95, 1, 1, 1)
-            c = list(shapely.geometry.polygon.orient(in_, 1).exterior.coords)
+            floor = unary_union([rect(-inn, dep-.06, lo[a]+T_, hi[a]-T_), rect(dep-d['room'], dep-.06, lo[a]+EAR, hi[a]-EAR)]+([wedge.difference(LineString(d['w']).buffer(.1, cap_style=2)).difference(rect(f0w, dep, lo[a], lo[a]+T_).union(rect(f0w, dep, hi[a]-T_, hi[a])))] if wedge else []))   # all of the floor you can stand on: back to the house wall, out to the angled wall and the railings
+            floor = max(polys(floor.buffer(.01, join_style=2).buffer(-.01, join_style=2).simplify(.02)), key=lambda g: g.area)
+            c = list(shapely.geometry.polygon.orient(floor, 1).exterior.coords)
             corner = lambda f, x: W([x, house[1]-sg*f] if ax else [house[0]-sg*f, x]); r2 = lambda p, q: [round(x, 2) for x in (*p, *q)]
             s['rails'] = [r2(corner(dep-.05, lo[a]+.05), corner(dep-.05, hi[a]-.05)), r2(corner(half, lo[a]+.1), corner(dep-.05, lo[a]+.1)), r2(corner(half, hi[a]-.1), corner(dep-.05, hi[a]-.1))]
             up = np.zeros(2); up[ax] = sg; UP = up@M2; m = np.array(in_.centroid.coords[0]); side = min(dep, hi[a]-lo[a]-2*T_)-.5; lw = side; lh = lw/(.62*len(n)+.1)
-            s.update(z=round(zf, 2), lc=[*[round(x, 3) for x in W(m)], round(lw, 3), round(lh, 3), round(float(UP[0]), 4), round(float(UP[1]), 4)], a=int(round(in_.area*SQFT/5)*5), n=0)
+            s.update(z=round(zf, 2), lc=[*[round(x, 3) for x in W(m)], round(lw, 3), round(lh, 3), round(float(UP[0]), 4), round(float(UP[1]), 4)], a=int(round(floor.area*SQFT/5)*5), n=0)
             rt = np.array([up[1], -up[0]]); L = [[*W(p), zf+.06] for p in (m-rt*lw/2-up*lh/2, m+rt*lw/2-up*lh/2, m+rt*lw/2+up*lh/2, m-rt*lw/2+up*lh/2)]
-            face = -UP; P, z = in_, (lambda p: zf+.04); s['s'] = None
+            face = -UP; P, z = floor, (lambda p: zf+.04); s['s'] = None
         else:
             P, z, q = S[n]; seen = P; P = full[n]; i = 0 if q['ax'] == 'u' else 1; down = np.zeros(2); down[i] = -np.sign(q['g']); face = down@M2
             l = np.array(o['l']); u = np.array([(l[3]-l[0])[:2]@M2[0], (l[3]-l[0])[:2]@M2[1]]); up = np.zeros(2); j = int(np.abs(u).argmax()); up[j] = np.sign(u[j]); rt = np.array([up[1], -up[0]])

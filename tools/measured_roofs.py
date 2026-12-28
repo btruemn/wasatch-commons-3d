@@ -169,7 +169,7 @@ for b in OLD[:-1]:
                     if x.area < .4 and x.buffer(.02).intersects(g): g = g.union(x.buffer(.006, join_style=2))
             g = max(polys(g.buffer(.02, join_style=2).buffer(-.02, join_style=2)), key=lambda q: q.area); g = straight(g, unary_union([wall[m] for m in near[n][1]]+[Polygon()]))
         full[n] = shapely.geometry.polygon.orient(Polygon(g.exterior).simplify(.012), 1)
-    cells = []; porch = [box(q[0], q[2], q[1], q[3]) for q in opened.values()]
+    cells = []; walls_n = []; porch = [box(q[0], q[2], q[1], q[3]) for q in opened.values()]
     shed = N.get('shed', [])   # a separate small building: walls straight up to the roof's own edge, thin roof, not joined to the house
     for n in shed: full[n] = S[n][0]
     for n, (P, z, s) in S.items():
@@ -196,14 +196,27 @@ for b in OLD[:-1]:
                     post = shapely.Point(q).buffer(.14, cap_style=3); out = post.difference(full[n].buffer(-.03, join_style=2)).area
                     print('post', k, n, q, 'gap closed %.2f' % (z(q)-SLAB-beam-.01), 'under beam' if cell_.contains(post) else 'clear of beam', 'STICKS OUT %.3f' % out if out > .001 else '')
                     body.solid(post, lambda p: 0, lambda p: z(p)-SLAB/2, 5, 5, 5)   # up into the roof itself, so it never stops short
-        body.solid(cell, lambda p: 0, lambda p: z(p)-SLAB/2, 1, 1, 1)
+        if k == 'N': walls_n.append((cell, n))   # built below, as one footprint
+        else: body.solid(cell, lambda p: 0, lambda p: z(p)-SLAB/2, 1, 1, 1)
         cells.append(cell)
     for q in N.get('fill', []):   # walls the outlines can't give: a room that runs under two roofs (the N1 entry room under N1 and N2)
-        for m in S:
-            for x in polys(box(*q).intersection(full[m])): body.solid(x, lambda p: 0, lambda p, m=m: S[m][1](p)-SLAB/2, 1, 1, 1); cells.append(x)
-    solidw = unary_union(cells); grooves = solidw.buffer(.45, join_style=2).buffer(-.45, join_style=2).difference(unary_union([solidw.buffer(.002, join_style=2)]+[Q.buffer(.4) for Q in porch])).intersection(everything)
+        for m in S: walls_n.extend((x, m) for x in polys(box(*q).intersection(full[m])))
+    if walls_n:   # N: one wall footprint, cracks and steps under 25 cm closed, then cut up so that no two walls overlap
+        foot = unary_union([c for c, _ in walls_n]).buffer(.12, join_style=2).buffer(-.12, join_style=2)
+        foot = unary_union([Polygon(q.exterior, [i for i in q.interiors if Polygon(i).area > 3]) for q in polys(foot)])   # small closed pockets between walls are filled
+        done = Polygon(); order = sorted(walls_n, key=lambda cm: min(S[cm[1]][1](p) for p in polys(cm[0])[0].exterior.coords) if polys(cm[0]) else 0)
+        for c, m in order:
+            for x in polys(c.difference(done)): body.solid(x, lambda p: 0, lambda p, m=m: S[m][1](p)-SLAB/2, 1, 1, 1)
+            done = done.union(c)
+        for m in sorted(S, key=lambda m: min(S[m][1](p) for p in S[m][0].exterior.coords)):   # the closed cracks, under the lowest roof above them
+            for x in polys(foot.difference(done).intersection(full[m])):
+                if x.area > .002: body.solid(x, lambda p: 0, lambda p, m=m: S[m][1](p)-SLAB/2, 1, 1, 1)
+            done = done.union(full[m].intersection(foot))
+        cells.append(foot)
+    gw = .45 if k != 'N' else .2   # N's walls meet at odd angles: close only cracks, not its real recesses
+    solidw = unary_union(cells); grooves = solidw.buffer(gw, join_style=2).buffer(-gw, join_style=2).difference(unary_union([solidw.buffer(.002, join_style=2)]+[Q.buffer(.4) for Q in porch])).intersection(everything)
     for q in polys(grooves):   # narrow slots between two walls that are one flat wall in real life
-        if q.area < .02 or k == 'N': continue
+        if q.area < .02 or (k == 'N' and q.area > 1.5): continue
         for m, (_, y, _) in S.items():
             part = q.intersection(S[m][0]); pieces = [part]   # cut along the lower roofs' edges, so each piece stops under its own roof
             for t in S:

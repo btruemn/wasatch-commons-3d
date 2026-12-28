@@ -50,7 +50,7 @@ dialog a.dl:hover{border-color:#1f2723}
   <button id="close" type="button">Close</button>
 </dialog>
 <div id="err" hidden>The map didn't load. Please refresh the page.</div>
-<script src="map-info.js"></script>
+<script src="map-info.js?v=39aad62023"></script>
 <script src="viewer/openseadragon.min.js"></script>
 <script>
 const $=id=>document.getElementById(id), M=window.MAP;
@@ -60,7 +60,7 @@ const embed=window.self!==window.top;
 const big=location.hostname.endsWith('github.io')?'https://github.com/btruemn/wasatch-commons-3d/releases/download/map/':'../downloads/';
 const v=OpenSeadragon({element:$('map'),drawer:'canvas',showNavigationControl:false,
   tileSources:{width:M.width,height:M.height,tileSize:M.tile,tileOverlap:M.overlap,minLevel:M.minLevel,
-    maxLevel:Math.ceil(Math.log2(Math.max(M.width,M.height))),getTileUrl:(l,x,y)=>`tiles/${l}/${x}_${y}.jpg`},
+    maxLevel:Math.ceil(Math.log2(Math.max(M.width,M.height))),getTileUrl:(l,x,y)=>`tiles/${l}/${x}_${y}.jpg?v=${M.version}`},
   visibilityRatio:.6,minZoomImageRatio:.8,maxZoomPixelRatio:3,animationTime:.6,
   gestureSettingsMouse:{clickToZoom:false,dblClickToZoom:true},gestureSettingsTouch:{dblClickToZoom:true}});
 v.addHandler('open-failed',()=>$('err').hidden=false);
@@ -84,7 +84,7 @@ $('close').onclick=()=>$('dlg').close();
 $('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close()};
 const mb=b=>Math.round(b/1e6)+' MB', px=d=>d.w.toLocaleString('en-US')+' × '+d.h.toLocaleString('en-US')+' pixels';
 $('list').innerHTML=[
-  ['',M.easy,'Standard JPG','Opens on any phone or computer.'],
+  ['',{...M.easy,file:M.easy.file+'?v='+M.version},'Standard JPG','Opens on any phone or computer.'],
   [big,M.full,'Full-size JPG','Every detail. Best on a computer.'],
   [big,M.tif,'Original TIF','For mapping software. Includes map coordinates.']
 ].map(([p,d,t,s])=>`<a class="dl" href="${p+d.file}" download><b>${t}<em style="font-style:normal">${mb(d.bytes)}</em></b><span>${s}<br>${px(d)}</span></a>`).join('');

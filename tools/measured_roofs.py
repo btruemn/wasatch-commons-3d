@@ -201,6 +201,8 @@ for b in OLD[:-1]:
         cells.append(cell)
     for q in N.get('fill', []):   # walls the outlines can't give: a room that runs under two roofs (the N1 entry room under N1 and N2)
         for m in S: walls_n.extend((x, m) for x in polys(box(*q).intersection(full[m])))
+    for q in N.get('cut', []):   # wall faces the outlines put a few cm off the real flat facade
+        walls_n = [(c.difference(box(*q)), m) for c, m in walls_n]
     if walls_n:   # N: one wall footprint, cracks and steps under 25 cm closed, then cut up so that no two walls overlap
         foot = unary_union([c for c, _ in walls_n]).buffer(.12, join_style=2).buffer(-.12, join_style=2)
         foot = unary_union([Polygon(q.exterior, [i for i in q.interiors if Polygon(i).area > 3]) for q in polys(foot)])   # small closed pockets between walls are filled
@@ -209,8 +211,8 @@ for b in OLD[:-1]:
             for x in polys(c.difference(done)): body.solid(x, lambda p: 0, lambda p, m=m: S[m][1](p)-SLAB/2, 1, 1, 1)
             done = done.union(c)
         for m in sorted(S, key=lambda m: min(S[m][1](p) for p in S[m][0].exterior.coords)):   # the closed cracks, under the lowest roof above them
-            for x in polys(foot.difference(done).intersection(full[m])):
-                if x.area > .002: body.solid(x, lambda p: 0, lambda p, m=m: S[m][1](p)-SLAB/2, 1, 1, 1)
+            for x in polys(foot.difference(done).intersection(full[m])):   # only cracks and closed pockets, walled on most sides; a filled outside corner would bulge out
+                if x.area > .002 and x.exterior.intersection(done.buffer(.01)).length > .7*x.exterior.length: body.solid(x, lambda p: 0, lambda p, m=m: S[m][1](p)-SLAB/2, 1, 1, 1)
             done = done.union(full[m].intersection(foot))
         cells.append(foot)
     gw = .45 if k != 'N' else .2   # N's walls meet at odd angles: close only cracks, not its real recesses

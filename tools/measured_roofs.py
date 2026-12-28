@@ -198,6 +198,9 @@ for b in OLD[:-1]:
                     body.solid(post, lambda p: 0, lambda p: z(p)-SLAB/2, 5, 5, 5)   # up into the roof itself, so it never stops short
         body.solid(cell, lambda p: 0, lambda p: z(p)-SLAB/2, 1, 1, 1)
         cells.append(cell)
+    for q in N.get('fill', []):   # walls the outlines can't give: a room that runs under two roofs (the N1 entry room under N1 and N2)
+        for m in S:
+            for x in polys(box(*q).intersection(full[m])): body.solid(x, lambda p: 0, lambda p, m=m: S[m][1](p)-SLAB/2, 1, 1, 1); cells.append(x)
     solidw = unary_union(cells); grooves = solidw.buffer(.45, join_style=2).buffer(-.45, join_style=2).difference(unary_union([solidw.buffer(.002, join_style=2)]+[Q.buffer(.4) for Q in porch])).intersection(everything)
     for q in polys(grooves):   # narrow slots between two walls that are one flat wall in real life
         if q.area < .02 or k == 'N': continue

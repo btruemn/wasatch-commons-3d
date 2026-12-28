@@ -138,6 +138,26 @@ def solid(b, k):
         g = np.minimum(zs[None, :] - a[ok], bb[ok] - zs[None, :])
         f[ok] = np.maximum(f[ok], g)
     f = np.clip(f, -2 * DZ, 2 * DZ).reshape(len(xs), len(ys), len(zs))
+    # Clean up for printing. Unit walls that meet a few cm out of line, roofs that stop a step apart and
+    # hand-made trim leave slots, notches and fins 5-30 cm across, which print as cracks and ridges
+    # under 1.5 mm. Layer by layer: fill notches up to 30 cm wide, then take off fins up to 10 cm thick.
+    # Then in 3D: close gaps up to 20 cm (under overhangs too) and drop anything thinner than 10 cm.
+    # Then the top surface: fill trenches narrower than 25 cm, shave ridges narrower than 15 cm.
+    # Railings are thinner than that on purpose, so they are put back as they were.
+    from scipy import ndimage
+    S = f > 0; box = lambda a, b, c: np.ones((a, b, c), bool)
+    C = ndimage.binary_opening(ndimage.binary_closing(S, box(7, 7, 1), border_value=0), box(3, 3, 1), border_value=0)
+    C = ndimage.binary_opening(ndimage.binary_closing(C, box(5, 5, 5), border_value=0), box(3, 3, 3), border_value=0)
+    nz = C.shape[2]; idx = np.arange(nz)[None, None, :]
+    top = np.where(C.any(2), nz - 1 - np.argmax(C[:, :, ::-1], 2), -1)
+    t2 = ndimage.grey_opening(ndimage.grey_closing(top, size=(5, 5)), size=(3, 3))
+    C = np.where(idx <= t2[:, :, None], C | (idx > top[:, :, None]), False)
+    keep = np.zeros_like(S)
+    for st, z0, z1 in rails:
+        keep |= contains_xy(st.buffer(DXY), gx, gy)[:, :, None] & ((zs >= z0 - DZ) & (zs <= z1 + DZ))[None, None, :]
+    C = np.where(keep, S, C)
+    f = np.where(C & ~S, DZ / 2, np.where(S & ~C, -DZ / 2, f)).astype(np.float32)
+    near = ndimage.binary_dilation(C != S, box(3, 3, 3)); f = np.where(near, ndimage.uniform_filter(f, 3), f).astype(np.float32)   # no steps where it changed
     f[0] = f[-1] = f[:, 0] = f[:, -1] = -2 * DZ; f[:, :, 0] = -2 * DZ; f[:, :, -1] = -2 * DZ
     vv, ff, _, _ = marching_cubes(f, 0.0, spacing=(DXY, DXY, DZ), allow_degenerate=False)
     vv += [xs[0], ys[0], zs[0]]

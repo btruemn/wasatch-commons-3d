@@ -101,7 +101,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;outline-offset:-4p
 <div id="load">Loading the model…</div>
 <div id="tip"></div>
 <button id="comp" aria-label="Turn to face north" title="Turn to face north"><svg viewBox="0 0 56 56" aria-hidden="true"><g id="nd"><path d="M28 17l6 13h-12z" fill="var(--red)"/><path d="M28 43l6-13h-12z" fill="var(--soft)"/><text x="28" y="14" text-anchor="middle" font-size="12" font-weight="800" fill="currentColor">N</text></g></svg></button>
-<div id="tools"><button id="tl" aria-label="Turn left">↺</button><button id="tr" aria-label="Turn right">↻</button><button id="zi" aria-label="Zoom in">+</button><button id="zo" aria-label="Zoom out">−</button><button id="trees" aria-pressed="true">Trees</button><button id="top">From above</button><button id="all">Whole site</button></div>
+<div id="tools"><button id="tl" aria-label="Turn left">↺</button><button id="tr" aria-label="Turn right">↻</button><button id="zi" aria-label="Zoom in">+</button><button id="zo" aria-label="Zoom out">−</button><button id="trees" aria-pressed="false">Trees</button><button id="top">From above</button><button id="all">Whole site</button></div>
 </div>
 </div>
 <script src="three.min.js"></script>
@@ -120,7 +120,7 @@ const G=s=>mode==='u'?s.un:s.b,list=()=>mode==='u'?U:B;
 const uh=u=>/^\d/.test(u.k)?'unit-'+u.k.split(' ')[0]:u.k.toLowerCase().replace(' ','-');
 const uname=u=>/&/.test(u.k)?'Units '+u.k:/^\d/.test(u.k)?'Unit '+u.k:u.k;
 
-const VER='3813397c',DATA='model.json?v=3813397c'; // VER must match v in model.json; mksite.py sets both
+const VER='81b61451',DATA='model.json?v=81b61451'; // VER must match v in model.json; mksite.py sets both
 async function start(){
  if(!T||!T.OrbitControls)throw Error('lib');
  let d;for(const c of['no-cache','reload']){const r=await fetch(DATA,{cache:c});if(!r.ok)throw Error('data');d=await r.json();if(d[d.length-1].v===VER)break} // an old saved copy of the data is fetched again
@@ -186,7 +186,7 @@ function build(){
  treeM=inst(new T.IcosahedronGeometry(1,1),leaf,rnd,([x,y,h,r,k],i,q)=>{const lo=k===2?0:h*.32;o.position.copy(P(x,y,(h+lo)/2));o.scale.set(r,(h-lo)/2,r);q.setColorAt(i,LC(k===3?'#b0604a':['#7f9c57','#8fa964','#6f8f52','#98ab5f'][i*7%4]))});
  treeM.add(inst(new T.ConeGeometry(1,1,9),leaf,ev,([x,y,h,r],i,q)=>{o.position.copy(P(x,y,h*.54));o.scale.set(r*1.15,h*.92,r*1.15);q.setColorAt(i,LC(['#4f7350','#5a7d55'][i%2]))}));
  const tk=inst(new T.CylinderGeometry(.6,1,1,7),new T.MeshLambertMaterial({color:LC('#7b6350')}),tall,([x,y,h])=>{const w=.06+h*.017;o.position.copy(P(x,y,h*.22));o.scale.set(w,h*.44,w)});
- treeM.trunk=tk;treeM.add(tk);sc.add(treeM);
+ treeM.trunk=tk;treeM.add(tk);sc.add(treeM);treeM.visible=false; // trees start hidden; the Trees button shows them
  // buildings
  const PAL=['#c4946e','#eadfc6','#fbf8f0','#a39686','#8fb8c4','#6b6f73'].map(LC);
  for(const b of B){

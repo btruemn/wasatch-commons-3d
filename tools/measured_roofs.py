@@ -215,6 +215,9 @@ for b in OLD[:-1]:
             for y in polys(x): body.solid(y, lambda p: 0, top, 1, 1, 1)
         for w in N.get('walk', []):
             for q in w['post']: body.solid(shapely.Point(q).buffer(.14, cap_style=3), lambda p: 0, lambda p, h=w['h']: h+.05, 5, 5, 5)
+            if w.get('beam'):   # the timber beam on the post tops, under the upper wall
+                ps = w['post']; u = sum(q[0] for q in ps)/len(ps); v0, v1 = min(q[1] for q in ps), max(q[1] for q in ps)
+                body.solid(box(u-.15, v0-.14, u+.15, v1+.14), lambda p, h=w['h']: h-.3, lambda p, h=w['h']: h+.01, 5, 5, 5)
         done = Polygon(); order = sorted(walls_n, key=lambda cm: min(S[cm[1]][1](p) for p in polys(cm[0])[0].exterior.coords) if polys(cm[0]) else 0)
         for c, m in order:
             for x in polys(c.difference(done)): wall(x, m)

@@ -1,5 +1,5 @@
 window.MAP = {
- "version": "39aad62023",
+ "version": "b6cbf4eb91",
  "width": 19484,
  "height": 14261,
  "tile": 512,
@@ -10,18 +10,18 @@ window.MAP = {
   "file": "wasatch-commons-map.jpg",
   "w": 7800,
   "h": 5709,
-  "bytes": 14753307
+  "bytes": 14752496
  },
  "full": {
   "file": "wasatch-commons-map-full-size.jpg",
   "w": 19484,
   "h": 14261,
-  "bytes": 95499069
+  "bytes": 95494037
  },
  "tif": {
   "file": "wasatch-commons-map-full-size.tif",
   "w": 19484,
   "h": 14261,
-  "bytes": 433475019
+  "bytes": 433457921
  }
 };

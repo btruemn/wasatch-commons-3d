@@ -180,9 +180,16 @@ def check(t):
 site = []; report = {}
 for b in MODEL[:-1]:
     k = b['k']; M, miss, filled = solid(b, k)
-    parts = M.decompose(); small = [p for p in parts if p.volume() < 3 / S200 ** 3]
+    bridged = []; parts = M.decompose(); small = [p for p in parts if p.volume() < 3 / S200 ** 3]
     big = [p for p in parts if p.volume() >= 3 / S200 ** 3]
     floating = [round(p.bounding_box()[2], 2) for p in big if p.bounding_box()[2] > 0.01]
+    if len(big) > 1:   # a deck or wing standing a few cm off the wall (B's Deck U1): bridge gaps up to 10 cm
+        big.sort(key=lambda p: -p.volume()); hull = Manifold.batch_hull(big); main = tm(big[0])
+        for n, p in enumerate(big[1:], 1):
+            if -trimesh.proximity.ProximityQuery(main).signed_distance(tm(p).vertices).max() > 0.1: continue
+            sh = [p.translate((0.05 * dx, 0.05 * dy, 0)) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+            big[n] = Manifold.batch_boolean(sh, m3.OpType.Add) ^ hull
+            bridged.append(round(p.volume(), 2))
     M = Manifold.batch_boolean(big, m3.OpType.Add) if len(big) > 1 else big[0]
     t0 = tm(M); t0.merge_vertices(); sh = t0.split(only_watertight=False)
     if len(sh) > 1 and all(q.volume <= 0 for q in sorted(sh, key=lambda q: -q.volume)[1:]):   # sealed slivers inside: fill
@@ -205,7 +212,7 @@ for b in MODEL[:-1]:
     t.metadata['name'] = f'Building {k}'
     sc = trimesh.Scene(); sc.units = 'mm'; sc.add_geometry(t, node_name=f'Building_{k}', geom_name=f'Building_{k}')
     sc.export(OUT / '3mf' / f'Building_{k}_1-200.3mf'); t.export(OUT / 'stl' / f'Building_{k}_1-200.stl')
-    c = check(t); c.update(dropped_specks_mm3=[round(p.volume() * S200 ** 3, 2) for p in small], filled_cavities_mm3=cav, sections_low=miss, filled_m2=filled, tris=len(t.faces), floating_zmin_m=floating, simplify_tol=tol)
+    c = check(t); c.update(bridged_m3=bridged, dropped_specks_mm3=[round(p.volume() * S200 ** 3, 2) for p in small], filled_cavities_mm3=cav, sections_low=miss, filled_m2=filled, tris=len(t.faces), floating_zmin_m=floating, simplify_tol=tol)
     report[k] = c; print(k, c, flush=True)
 
 U = Manifold.batch_boolean(site, m3.OpType.Add).scale((S600,) * 3)

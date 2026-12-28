@@ -1,0 +1,254 @@
+"""Rebuild the roofs, walls and decks in roofs/model.json from tools/roof_shapes.json.
+
+roof_shapes.json holds each roof section as read off the winter 2026 drone map: its corners in
+metres along the building's own two directions, which way it slopes, how steeply, and how high.
+This script keeps every section's number, unit and colour, and replaces its shape. It also
+rebuilds the building bodies, so eaves, walls, decks and rooftop boxes follow the same lines.
+Run:  python3 tools/measured_roofs.py old_model.json   (needs numpy and shapely 2.1+)
+Do not run the older fix_*, snap_* or add_decks tools afterwards; this replaces them.
+"""
+import json, sys, math, hashlib, pathlib, datetime
+import numpy as np, shapely
+from shapely.geometry import Polygon, box, LineString
+from shapely.ops import unary_union, polylabel
+from shapely.affinity import affine_transform
+HERE = pathlib.Path(__file__).parent; OUT = HERE.parent/'roofs'/'model.json'; PAGE = HERE.parent/'roofs'/'index.html'
+OLD = json.loads(pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else OUT).read_text()); NEW = json.loads((HERE/'roof_shapes.json').read_text())
+SLAB, EAVE, TUCK, REACH, SQFT = .26, .32, .45, 1.4, 10.7639   # metres: roof edge depth, wall set back from an open edge, deck reach, furthest a roof runs under another
+DIRS = ['E', 'NE', 'N', 'NW', 'W', 'SW', 'S', 'SE']
+polys = lambda g: [p for p in (g.geoms if hasattr(g, 'geoms') else [g]) if p.geom_type == 'Polygon' and p.area > .004]
+
+tidy = lambda g, r: g.buffer(-r, join_style=2).buffer(r, join_style=2)   # drops anything narrower than twice r
+
+
+def not_below(y, z):   # where plane y is less than .3 below plane z
+    f = lambda p: y(p)-z(p)+.3; g = np.array([f((1, 0))-f((0, 0)), f((0, 1))-f((0, 0))]); far = box(-99, -99, 99, 99)
+    if np.linalg.norm(g) < .01: return far if f((0, 0)) > 0 else Polygon()
+    c = -g*f((0, 0))/(g@g); u = g/np.linalg.norm(g)*199; t = np.array([-u[1], u[0]]); return Polygon([c-t, c+t, c+t+u, c-t+u])
+
+
+def straight(g, walls, most=.21):   # a roof edge that misses its own line by a few centimetres is one straight edge
+    for _ in range(4):
+        c = list(shapely.geometry.polygon.orient(Polygon(g.exterior), 1).exterior.coords)[:-1]; add = None
+        for i in range(len(c)):
+            a, b, d, e = (np.array(c[(i+j) % len(c)]) for j in (-1, 0, 1, 2)); L = math.dist(b, d); e1, e2 = b-a, e-d
+            if not .03 < L < most or e1@e2 < .95*np.linalg.norm(e1)*np.linalg.norm(e2): continue
+            out = np.cross(e1, d-b) < 0   # the edge after the short one lies further out, so the one before it moves
+            q = Polygon([a, b, d, a+d-b] if out else [d, e, e+b-d, b]).buffer(0)
+            if q.difference(walls).area > .95*q.area: add = q.buffer(.004, join_style=2); break
+        if add is None: return g
+        g = max(polys(g.union(add).buffer(.004, join_style=2).buffer(-.008, join_style=2).buffer(.004, join_style=2)), key=lambda q: q.area).simplify(.012)
+    return g
+
+
+class Body:
+    def __init__(self): self.v, self.f, self.c, self.ix = [], [], [], {}
+    def vert(self, p):
+        q = tuple(int(round(float(x)*100)) for x in p)
+        if q not in self.ix: self.ix[q] = len(self.ix); self.v += q
+        return self.ix[q]
+    def tri(self, a, b, c, col):
+        i = [self.vert(p) for p in (a, b, c)]
+        if len(set(i)) == 3: self.f += i; self.c.append(col)
+    def solid(self, g, zb, zt, cb, ct, cs):   # closed block between two surfaces zb(u,v) and zt(u,v)
+        for p in polys(g):
+            p = shapely.geometry.polygon.orient(p, 1)
+            for t in shapely.constrained_delaunay_triangles(p).geoms:
+                q = list(shapely.geometry.polygon.orient(t, 1).exterior.coords)[:3]
+                self.tri(*[(*W(x), zt(x)) for x in q], ct); self.tri(*[(*W(x), zb(x)) for x in q[::-1]], cb)
+            for r in [p.exterior, *p.interiors]:
+                c = list(r.coords)
+                for a, b in zip(c, c[1:]):
+                    A, B = W(a), W(b); self.tri((*A, zb(a)), (*B, zb(b)), (*B, zt(b)), cs); self.tri((*A, zb(a)), (*B, zt(b)), (*A, zt(a)), cs)
+
+
+def label(P, z, sid, up, right, cap, keep):   # biggest upright label that fits, clear of boxes and panels
+    asp = .62*len(sid)+.1; free = P.buffer(-.13 if min(P.bounds[2]-P.bounds[0], P.bounds[3]-P.bounds[1]) > 1.2 else -.07).difference(keep); u0, v0, u1, v1 = P.bounds; best = None
+    if free.is_empty: free = P.buffer(-.04)
+    c0 = np.array(P.centroid.coords[0]); g = np.stack(np.meshgrid(np.arange(u0, u1, .08), np.arange(v0, v1, .08)), -1).reshape(-1, 2); g = g[shapely.contains_xy(free, g[:, 0], g[:, 1])]; g = g[np.argsort(((g-c0)**2).sum(1))]
+    lo, hi = .2, cap
+    for _ in range(9):
+        h = (lo+hi)/2; hw, hh = np.abs(right)*h*asp/2+np.abs(up)*h/2; ok = shapely.contains(free, shapely.box(g[:, 0]-hw, g[:, 1]-hh, g[:, 0]+hw, g[:, 1]+hh))
+        if ok.any(): best = (g[ok.argmax()], h); lo = h
+        else: hi = h
+    if not best: raise SystemExit('no room for the label of '+sid)
+    c, h = best; return [[*W(p), z(p)+.045] for p in (c-right*h*asp/2-up*h/2, c+right*h*asp/2-up*h/2, c+right*h*asp/2+up*h/2, c-right*h*asp/2+up*h/2)], h
+
+
+report = []
+for b in OLD[:-1]:
+    k = b['k']; N = NEW[k]; t = math.radians(N['deg']); M2 = np.array([[math.cos(t), math.sin(t)], [-math.sin(t), math.cos(t)]]); org = np.array(N['o'])
+    W = lambda p: tuple(np.asarray(p[:2], float)@M2+org)
+    S = {n: (shapely.geometry.polygon.orient(Polygon(s['p']), 1), (lambda p, i=0 if s['ax'] == 'u' else 1, g=s['g'], c=s['c']: g*p[i]+c), s) for n, s in N['s'].items()}
+    body = Body(); oldS = {s['id']: s for s in b['s']}; assert set(S) == {n for n, s in oldS.items() if 'k' not in s}, set(S) ^ set(oldS)
+    decks = {'Deck '+u: d for u, d in N.get('deck', {}).items()}; boxes = [box(q[0]-.1, q[2]-.1, q[1]+.1, q[3]+.1) for q in N.get('box', [])]
+    solar = N.get('solar'); keep = unary_union(boxes+([box(solar[0]-.05, solar[2]-.05, solar[1]+.05, solar[3]+.05)] if solar else [])); glass = N.get('glass'); opened, back = N.get('open', {}), N.get('back', {})
+    everything = unary_union([P for P, _, _ in S.values()])
+    strips = {n for n, o in oldS.items() if o['n'] == 2}; near = {}
+    for n, (P, z, s) in S.items():
+        level, higher = [P], []
+        for m, (Q, y, _) in S.items():
+            if m == n: continue
+            e = P.buffer(.06, join_style=2).intersection(Q)
+            if e.area < .004: continue
+            c = e.representative_point().coords[0]; d = y(c)-z(c)
+            if d > .3: higher.append(m)
+            if d > .3 and m in strips:   # under a ridge overhang the wall runs straight on to the ridge, no wider than this roof
+                j = 0 if S[m][2]['ax'] == 'u' else 1; q = list(P.bounds); q[j], q[j+2] = Q.bounds[j]-EAVE-.02, Q.bounds[j+2]+EAVE+.02; level.append(box(*q))
+            elif d > -.3 or {m, n} == {'N8', 'N13'}:
+                if d < .3 and k != 'N' and min(y(q)-z(q) for q in e.convex_hull.exterior.coords) < -.3:   # level along part of the edge only: past that this roof stands clear, and its end wall is set back as usual
+                    level.append(e.intersection(not_below(y, z)).buffer(1, join_style=2).intersection(Q).intersection(not_below(y, z)).buffer(.006, join_style=2))
+                else: level.append(Q.buffer(.006, join_style=2))
+        near[n] = (level, higher)
+    # walls stand EAVE in from an open edge. The narrow strips along the ridges are overhangs: the wall is under the ridge.
+    wall = {n: Polygon() if n in strips else P if n == 'N13' else P.intersection(unary_union(near[n][0]).buffer(-EAVE, join_style=2)) for n, (P, z, s) in S.items()}
+    full = {}
+    for again in range(2):   # second time round, the walls under the ridge strips are known too and stop a neighbour's roof
+        if again:
+            for n, (P, z, s) in S.items():
+                if n not in strips and n != 'N13': wall[n] = wall[n].union(full[n].intersection(unary_union([full[n]]+near[n][0]).buffer(-EAVE, join_style=2)))
+        for n, (P, z, s) in S.items():   # a lower roof carries on under the eave above it until it meets the wall
+            hi = [S[m][0] for m in near[n][1]]; ext = [P]
+            if hi:
+                over = unary_union(hi).buffer(.004, join_style=2).difference(unary_union([wall[m] for m in S if m != n and m not in near[n][0] and (m in near[n][1] or again and S[m][1](S[m][0].representative_point().coords[0]) > z(S[m][0].representative_point().coords[0])+.3)])); c = list(P.exterior.coords)[:-1]; hit = []
+                for p0, p1 in zip(c, c[1:]+c[:1]):
+                    d0 = np.subtract(p1, p0)/math.dist(p0, p1); o_ = np.array([d0[1], -d0[0]])*REACH; near_ = unary_union(hi).buffer(.06, join_style=2); e = LineString([p0, p1]).intersection(near_); hit.append((o_, d0) if e.length > .1 else None)
+                    if e.length <= .1: continue
+                    mid = np.add(p0, p1)/2+o_/REACH*.05
+                    if max([S[m][1](mid)-z(mid) for m in near[n][1] if S[m][0].buffer(.06).contains(shapely.Point(mid))]+[-9]) < .25 and near_.contains(shapely.Point(mid)): hit[-1] = None; continue   # level with its neighbour here, as at a ridge
+                    for g in (e.geoms if hasattr(e, 'geoms') else [e]):
+                        if g.length < .1: continue
+                        a0, a1 = np.array(g.coords[0]), np.array(g.coords[-1]); st = Polygon([a0, a1, a1+o_, a0+o_]).intersection(over); edge = LineString([a0, a1]).buffer(.03)
+                        ext += [q for q in polys(st) if q.intersects(edge)]
+                for i, p in enumerate(c):   # the corner between two such edges
+                    if hit[i-1] and hit[i] and hit[i-1][1][0]*hit[i][1][1]-hit[i-1][1][1]*hit[i][1][0] > .9:
+                        a0 = np.array(p); q = Polygon([a0, a0+hit[i-1][0], a0+hit[i-1][0]+hit[i][0], a0+hit[i][0]]).intersection(over); ext += [x for x in polys(q) if x.distance(shapely.Point(p)) < .03]
+            g = unary_union([q.buffer(.004, join_style=2) for q in ext]).buffer(-.004, join_style=2); cores = g.buffer(-.55, join_style=2).buffer(.55, join_style=2).intersection(g).union(P).buffer(.004, join_style=2).buffer(-.004, join_style=2); cores = unary_union([cores]+[q for q in polys(g.difference(cores)) if q.area > .1 and q.buffer(.03).intersection(P.exterior).length > 1.3]).buffer(.004, join_style=2).buffer(-.004, join_style=2); g = max(polys(cores), key=lambda q: q.area)   # drop narrow tabs in the corners
+            if hi and P.area > .985*P.minimum_rotated_rectangle.area:   # a plain rectangle stays one, if what that adds is out of sight
+                q = box(*g.bounds); more = q.difference(g)
+                if more.area < 1.5 and more.difference(unary_union(hi).buffer(.02)).area < .04: g = q
+            full[n] = shapely.geometry.polygon.orient(Polygon(g.exterior).simplify(.012), 1)
+    face_ = {}; run_ = {}   # a porch roof that carries on along the front wall under the eave above, like a canopy; the wall behind it is one flat face
+    for n, (end, dep, m) in N.get('run', {}).items():
+        P, z, s = S[n]; i = 0 if s['ax'] == 'u' else 1; a = 1-i; sg = 1 if s['g'] > 0 else -1; low = P.bounds[i] if sg > 0 else P.bounds[i+2]; line = low+sg*dep; q = [0]*4
+        q[i], q[i+2] = sorted((low, line)); q[a], q[a+2] = sorted((end, P.bounds[a+2]-.1 if end < P.bounds[a] else P.bounds[a]+.1)); run_[n] = box(*q)
+        full[n] = shapely.geometry.polygon.orient(max(polys(full[n].union(run_[n]).buffer(.004, join_style=2).buffer(-.004, join_style=2)), key=lambda g: g.area).simplify(.012), 1)
+        h = [-99, -99, 99, 99]; h[i], h[i+2] = (-99, line) if sg > 0 else (line, 99)
+        face_[n] = box(*h).difference(box(*[N['open'][n][j] for j in (0, 2, 1, 3)])) if n in opened else box(*h); face_[m] = box(*h)
+    for n in S:
+        if k == 'N' and n != 'N2': continue
+        g = full[n].buffer(.03, join_style=2).buffer(-.03, join_style=2)
+        if k == 'N': g = max(polys(g.difference(box(16, 6.9, 17.58, 7.6))), key=lambda q: q.area)   # a stray tab beside the entry porch
+        else:
+            for m, (Q, y, _) in S.items():   # a neighbour that rises above this roof along part of their shared edge: run on to its end wall there
+                if m == n or m in near[n][1] or m in strips: continue
+                e = S[n][0].buffer(.06, join_style=2).intersection(Q); z_ = S[n][1]
+                if e.area < .004 or max(y(q)-z_(q) for q in e.convex_hull.exterior.coords) < .35: continue
+                x = e.intersection(not_below(y, lambda q: z_(q)+.6)).buffer(EAVE-.055, join_style=2).intersection(Q).intersection(not_below(y, lambda q: z_(q)+.55))
+                if x.area > .03: g = g.union(x.buffer(.006, join_style=2)); print(k, n, 'runs on under', m)
+            for m in near[n][1]:   # where the wall above was moved back to one flat face, the lower roof follows it
+                if m not in face_ or m in strips or n in run_ and N['run'][n][2] == m: continue
+                j = 0 if S[m][2]['ax'] == 'u' else 1; q = [-99, -99, 99, 99]; q[1-j], q[3-j] = g.bounds[1-j], g.bounds[3-j]
+                for x in polys(S[m][0].intersection(face_[m]).intersection(box(*q)).difference(g)):
+                    if x.area < .4 and x.buffer(.02).intersects(g): g = g.union(x.buffer(.006, join_style=2))
+            g = max(polys(g.buffer(.02, join_style=2).buffer(-.02, join_style=2)), key=lambda q: q.area); g = straight(g, unary_union([wall[m] for m in near[n][1]]+[Polygon()]))
+        full[n] = shapely.geometry.polygon.orient(Polygon(g.exterior).simplify(.012), 1)
+    cells = []; porch = [box(q[0], q[2], q[1], q[3]) for q in opened.values()]
+    for n, (P, z, s) in S.items():
+        body.solid(full[n], lambda p: z(p)-SLAB, z, 2, 0, 2)
+        if n in strips: continue
+        # a lower neighbour's wall is left out, so the upper wall stays one flat face above the lower roof
+        cell = full[n] if n == 'N13' else full[n].intersection(unary_union([full[n]]+near[n][0]+[wall[m].buffer(.01) if k == 'N' else wall[m].buffer(.01).intersection(not_below(S[m][1], z)) for m in S if m != n and n not in near[m][1]]).buffer(-EAVE, join_style=2))
+        if k != 'N': cell = tidy(cell, .05)
+        for m in near[n][1]:   # beside a wall that was moved back to one flat face, this wall runs on in its own line
+            if m not in face_ or m in strips or n in opened: continue
+            z_ = S[m][0].intersection(face_[m]); rest = cell.difference(z_.buffer(.01)); j = 0 if S[m][2]['ax'] == 'u' else 1; q = [-99, -99, 99, 99]
+            if rest.is_empty: continue
+            q[1-j], q[3-j] = rest.intersection(z_.buffer(1, join_style=2)).bounds[1-j::2] if rest.intersects(z_.buffer(1)) else (-99, 99); cell = tidy(cell.difference(z_.difference(box(*q))), .05)
+        i = 0 if s['ax'] == 'u' else 1; e0, e1 = P.bounds[i], P.bounds[i+2]; low = e0 if s['g'] > 0 else e1
+        if n in back:   # the wall under this eave is set well back
+            q = [-99, -99, 99, 99]; q[i], q[i+2] = sorted((low, low+math.copysign(back[n], s['g']))); cell = cell.difference(box(*q))
+        if n in face_: cell = cell.difference(face_[n])
+        if n in opened:   # a porch: open below, closed only between the beam and the roof
+            u0, u1, v0, v1 = opened[n]; o_ = box(u0, v0, u1, v1); beam = min(z(p) for p in P.exterior.coords)-SLAB-.12
+            body.solid(tidy(cell.intersection(o_), .2) if k != 'N' else cell.intersection(o_), lambda p: beam, lambda p: max(beam+.02, z(p)-SLAB/2), 1, 1, 1); cell = cell.difference(o_)
+            for q in N['post']:
+                if P.buffer(.1).contains(shapely.Point(q)) and o_.contains(shapely.Point(q)): body.solid(shapely.Point(q).buffer(.1, cap_style=3), lambda p: 0, lambda p: beam+.01, 5, 5, 5)
+        body.solid(cell, lambda p: 0, lambda p: z(p)-SLAB/2, 1, 1, 1)
+        cells.append(cell)
+    solidw = unary_union(cells); grooves = solidw.buffer(.45, join_style=2).buffer(-.45, join_style=2).difference(unary_union([solidw.buffer(.002, join_style=2)]+[Q.buffer(.4) for Q in porch])).intersection(everything)
+    for q in polys(grooves):   # narrow slots between two walls that are one flat wall in real life
+        if q.area < .02 or k == 'N': continue
+        for m, (_, y, _) in S.items():
+            part = q.intersection(S[m][0]); pieces = [part]   # cut along the lower roofs' edges, so each piece stops under its own roof
+            for t in S:
+                if t != m and full[t].intersection(part).area > .004: pieces = [x for y_ in pieces for x in (y_.intersection(full[t]), y_.difference(full[t]))]
+            for r in [r for y_ in pieces for r in polys(y_)]:
+                c = r.representative_point(); tops = [S[t][1] for t in S if full[t].buffer(.01).contains(c)]
+                if r.area > .01: body.solid(r.buffer(.01, join_style=2), lambda p: 0, lambda p: min(t(p) for t in tops)-SLAB/2, 1, 1, 1); print(k, 'groove', m, round(r.area, 2), [round(x, 2) for x in r.bounds])
+    secs = []
+    for o in b['s']:
+        s = dict(o); n = s['id']; kind = s.get('k')
+        if kind == 'glass': secs.append(s); continue
+        if kind == 'deck':
+            d = decks[n]; u0, u1, v0, v1 = d['b']; hs = d['h']; zf = d['z']; T_ = .2; ax = 0 if hs[0] == 'u' else 1; sg = 1 if hs[1] == '+' else -1
+            lo, hi = [u0, v0], [u1, v1]; house, front = (hi, lo) if sg > 0 else (lo, hi); a = 1-ax   # a runs along the front
+            def rect(f0, f1, s0, s1):   # f: distance out from the house; s: along the front
+                p = [0, 0]; q = [0, 0]; p[ax], q[ax] = house[ax]-sg*f0, house[ax]-sg*f1; p[a], q[a] = s0, s1; return box(min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1]))
+            dep = abs(front[ax]-house[ax]); in_ = max(polys(rect(0, dep-.06, lo[a]+T_, hi[a]-T_).difference(everything)), key=lambda g: g.area)
+            inn = max([0]+[back[m] for m, (Q, _, _) in S.items() if m in back and Q.distance(rect(0, dep, lo[a], hi[a])) < .2])+EAVE*(1 if not back else 0)   # how far behind the eave the house wall is
+            wedge = None
+            if d['w']:   # the side wall that runs out at an angle to the house wall
+                p0, p1 = np.array(d['w'][0], float), np.array(d['w'][1], float); dr = p1-p0; t = (house[ax]+sg*inn-p0[ax])/dr[ax]; p1 = p0+dr*t; mid = np.array(p0); mid[a] = (lo[a]+hi[a])/2; far = np.array(mid); far[ax] = p1[ax]; wedge = Polygon([p0, p1, far, mid]).buffer(0); d = dict(d, w=[p0.tolist(), p1.tolist()])
+            room = unary_union([rect(-inn-.05, dep-d['room'], lo[a], hi[a])]+([wedge] if wedge else [])); room = max(polys(room.buffer(.01, join_style=2).buffer(-.01, join_style=2)), key=lambda g: g.area)
+            body.solid(room, lambda p: 0, lambda p: zf, 1, 3, 1); body.solid(rect(dep-d['room']-.05, dep, lo[a], hi[a]), lambda p: zf-.28, lambda p: zf-.005, 1, 3, 2)
+            half = dep-1.75
+            for s0, s1 in ((lo[a], lo[a]+T_), (hi[a]-T_, hi[a])):   # stucco side walls: tall by the house, low further out
+                near_w = wedge is not None and abs((s0+s1)/2-d['w'][0][a]) < .5; f0 = abs(d['w'][0][ax]-house[ax]) if near_w else -inn
+                body.solid(rect(f0, half, s0, s1), lambda p: zf-.05, lambda p: zf+.95, 1, 1, 1); body.solid(rect(half, dep-d['room'], s0, s1), lambda p: zf-.05, lambda p: zf+.6, 1, 1, 1)
+            if d['w']: body.solid(LineString(d['w']).buffer(.1, cap_style=2), lambda p: zf-.05, lambda p: zf+.95, 1, 1, 1)
+            c = list(shapely.geometry.polygon.orient(in_, 1).exterior.coords)
+            corner = lambda f, x: W([x, house[1]-sg*f] if ax else [house[0]-sg*f, x]); r2 = lambda p, q: [round(x, 2) for x in (*p, *q)]
+            s['rails'] = [r2(corner(dep-.05, lo[a]+.05), corner(dep-.05, hi[a]-.05)), r2(corner(half, lo[a]+.1), corner(dep-.05, lo[a]+.1)), r2(corner(half, hi[a]-.1), corner(dep-.05, hi[a]-.1))]
+            up = np.zeros(2); up[ax] = sg; UP = up@M2; m = np.array(in_.centroid.coords[0]); side = min(dep, hi[a]-lo[a]-2*T_)-.5; lw = side; lh = lw/(.62*len(n)+.1)
+            s.update(z=round(zf, 2), lc=[*[round(x, 3) for x in W(m)], round(lw, 3), round(lh, 3), round(float(UP[0]), 4), round(float(UP[1]), 4)], a=int(round(in_.area*SQFT/5)*5), n=0)
+            rt = np.array([up[1], -up[0]]); L = [[*W(p), zf+.06] for p in (m-rt*lw/2-up*lh/2, m+rt*lw/2-up*lh/2, m+rt*lw/2+up*lh/2, m-rt*lw/2+up*lh/2)]
+            face = -UP; P, z = in_, (lambda p: zf+.04); s['s'] = None
+        else:
+            P, z, q = S[n]; seen = P; P = full[n]; i = 0 if q['ax'] == 'u' else 1; down = np.zeros(2); down[i] = -np.sign(q['g']); face = down@M2
+            l = np.array(o['l']); u = np.array([(l[3]-l[0])[:2]@M2[0], (l[3]-l[0])[:2]@M2[1]]); up = np.zeros(2); j = int(np.abs(u).argmax()); up[j] = np.sign(u[j]); rt = np.array([up[1], -up[0]])
+            others = unary_union([Q for m, (Q, y, _) in S.items() if m != n and y(Q.centroid.coords[0]) > z(Q.centroid.coords[0])+.05 and Q.intersects(P)]) ; cut = keep if others.is_empty else keep.union(others)
+            L, h = label(seen, z, n, up, rt, 1.7, cut)
+            sl = -down; r2_ = np.array([sl[1], -sl[0]]); L2, h2 = label(seen, z, n, sl, r2_, 1.7, cut)   # reads up the slope when that costs little
+            if h2 > h*.8 and k != 'N': L, h = L2, h2
+            s.update(a=int(round(P.area*math.hypot(1, q['g'])*SQFT/5)*5), s=int(q['in12']) if q['in12'] == int(q['in12']) else q['in12'], m=round(h, 2))
+            s['n'] = 2 if n in strips else 3 if P.area > seen.area+.5 else 0
+            c = list(P.exterior.coords)
+        s['d'] = DIRS[round(math.degrees(math.atan2(face[1], face[0]))/45) % 8]
+        if o['d'] != s['d']: report.append(f"{n} faces {o['d']} -> {s['d']}")
+        vs, ts = [], []
+        for t3 in shapely.constrained_delaunay_triangles(P).geoms:
+            for p in list(shapely.geometry.polygon.orient(t3, 1).exterior.coords)[:3]:
+                if p not in vs: vs.append(p)
+                ts.append(vs.index(p))
+        s['v'] = [int(round(x*100)) for p in vs for x in (*W(p), z(p))]; s['t'] = ts; s['r'] = [[[round(x, 2) for x in (*W(p), z(p))] for p in c]]; s['l'] = [[round(float(x), 3) for x in p] for p in L]
+        secs.append(s)
+    if glass:   # the greenhouse keeps its curved shape, moved and stretched to its measured footprint
+        g = next(s for s in secs if s.get('k') == 'glass'); r = np.array([p for q in g['r'] for p in q]); th = math.radians(glass['olddeg']); R0 = np.array([[math.cos(th), math.sin(th)], [-math.sin(th), math.cos(th)]]); uv = r[:, :2]@R0.T; a0, a1 = uv.min(0), uv.max(0); b0, b1 = np.array(glass['b'][::2]), np.array(glass['b'][1::2])
+        def mv(p): q = (np.array(p[:2])@R0.T-a0)/(a1-a0)*(b1-b0)+b0; return (*W(q), p[2]+glass['dz'])
+        g['v'] = [int(round(x*100)) for i in range(0, len(g['v']), 3) for x in mv([q/100 for q in g['v'][i:i+3]])]; g['r'] = [[[round(x, 2) for x in mv(p)] for p in q] for q in g['r']]; g['l'] = [[round(x, 3) for x in mv(p)] for p in g['l']]
+        V = np.array(b['v']).reshape(-1, 3)/100
+        for i, c in enumerate(b['c']):
+            if c in (4, 5): body.tri(*[mv(V[j]) for j in b['f'][3*i:3*i+3]], c)
+
+    bx = []
+    for u0, u1, v0, v1, top in N.get('box', []):
+        c = ((u0+u1)/2, (v0+v1)/2); zz = [min(z(p) for p in ((u0, v0), (u1, v1))) for P, z, _ in S.values() if P.contains(shapely.Point(c))]; bx.append([*[round(x, 2) for x in W(c)], round(max(zz)-.1, 2), top, round(u1-u0, 2), round(v1-v0, 2), N['deg']])
+    pn = []
+    if solar: z = S[solar[4]][1]; u0, u1, v0, v1 = solar[:4]; pn = [{'t': 'solar', 'p': [[round(x, 2) for x in (*W(p), z(p)+.02)] for p in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]}]
+    xy = np.array([p[:2] for s in secs for p in s['r'][0]]); c = (xy.min(0)+xy.max(0))/2; b.update(x=round(float(c[0]), 2), y=round(float(c[1]), 2), h=round(max([q[3] for q in bx]+[p[2] for s in secs for p in s['r'][0]]), 2), r=round(float(np.hypot(*(xy-c).T).max()), 1), v=body.v, f=body.f, c=body.c, b=bx, p=pn, s=secs)
+site = OLD[-1]; site['up'] = NEW['up']; del site['v']
+ver = hashlib.sha1(json.dumps(OLD, separators=(',', ':')).encode()).hexdigest()[:8]; site['v'] = ver
+OUT.write_text('[\n'+',\n'.join(json.dumps(x, separators=(',', ':')) for x in OLD)+'\n]\n')
+import re; h = PAGE.read_text(); h2 = re.sub(r"VER='[0-9a-f]{8}',DATA='model\.json\?v=[0-9a-f]{8}'", f"VER='{ver}',DATA='model.json?v={ver}'", h); assert ver in h2; PAGE.write_text(h2)
+print('version', ver, OUT.stat().st_size//1024, 'KB'); print('\n'.join(report))

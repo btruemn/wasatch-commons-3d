@@ -300,7 +300,8 @@ for b in OLD[:-1]:
     pn = []
     if solar: z = S[solar[4]][1]; u0, u1, v0, v1 = solar[:4]; pn = [{'t': 'solar', 'p': [[round(x, 2) for x in (*W(p), z(p)+.02)] for p in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]}]
     xy = np.array([p[:2] for s in secs for p in s['r'][0]]); c = (xy.min(0)+xy.max(0))/2; b.update(x=round(float(c[0]), 2), y=round(float(c[1]), 2), h=round(max([q[3] for q in bx]+[p[2] for s in secs for p in s['r'][0]]), 2), r=round(float(np.hypot(*(xy-c).T).max()), 1), v=body.v, f=body.f, c=body.c, b=bx, p=pn, s=secs)
-site = OLD[-1]; site['up'] = NEW['up']; del site['v']
+# trees read off the drone photos: x, y, height, crown radius, kind (0 bare or leafy tree, 1 evergreen, 2 shrub, 3 red leaves)
+site = OLD[-1]; site['up'] = NEW['up']; del site['v']; site['trees'] = json.loads((pathlib.Path(__file__).parent/'trees.json').read_text())
 ver = hashlib.sha1(json.dumps(OLD, separators=(',', ':')).encode()).hexdigest()[:8]; site['v'] = ver
 OUT.write_text('[\n'+',\n'.join(json.dumps(x, separators=(',', ':')) for x in OLD)+'\n]\n')
 import re; h = PAGE.read_text(); h2 = re.sub(r"VER='[0-9a-f]{8}',DATA='model\.json\?v=[0-9a-f]{8}'", f"VER='{ver}',DATA='model.json?v={ver}'", h); assert ver in h2; PAGE.write_text(h2)

@@ -114,7 +114,7 @@ const G=s=>mode==='u'?s.un:s.b,list=()=>mode==='u'?U:B;
 const uh=u=>/^\d/.test(u.k)?'unit-'+u.k.split(' ')[0]:u.k.toLowerCase().replace(' ','-');
 const uname=u=>/&/.test(u.k)?'Units '+u.k:/^\d/.test(u.k)?'Unit '+u.k:u.k;
 
-const VER='579c237b',DATA='model.json?v=579c237b'; // VER must match v in model.json; mksite.py sets both
+const VER='30452039',DATA='model.json?v=30452039'; // VER must match v in model.json; mksite.py sets both
 async function start(){
  if(!T||!T.OrbitControls)throw Error('lib');
  let d;for(const c of['no-cache','reload']){const r=await fetch(DATA,{cache:c});if(!r.ok)throw Error('data');d=await r.json();if(d[d.length-1].v===VER)break} // an old saved copy of the data is fetched again
@@ -174,10 +174,12 @@ function build(){
   for(let i=0;i<5;i++)for(const u of[x0+.6,x1-.6])boxAt(u,y0+1+i*(y1-y0-2)/4,0,top-.2,.2,.2,0,'#dcd8cc')};
  port(site.aa,2.75);site.bb.forEach(q=>port(q,2.9));
  // trees
- const tg=new T.IcosahedronGeometry(1,1),kg=new T.CylinderGeometry(.5,.7,1,6),n=site.trees.length,o=new T.Object3D();
- treeM=new T.InstancedMesh(tg,new T.MeshLambertMaterial({color:LC('#fff'),flatShading:true}),n);const tk=new T.InstancedMesh(kg,new T.MeshLambertMaterial({color:LC('#7b6350')}),n);
- site.trees.forEach(([x,y,h,r],i)=>{o.rotation.set(0,i*1.7,0);h=Math.min(h,r*4.2);o.position.copy(P(x,y,h*.62));o.scale.set(r,h*.4,r);o.updateMatrix();treeM.setMatrixAt(i,o.matrix);treeM.setColorAt(i,LC(['#7f9c57','#8fa964','#6f8f52','#98ab5f'][i*7%4]));
-  o.position.copy(P(x,y,h*.15));o.scale.set(r*.16,h*.3,r*.16);o.updateMatrix();tk.setMatrixAt(i,o.matrix)});
+ const all=site.trees,rnd=all.filter(t=>t[4]!==1),ev=all.filter(t=>t[4]===1),tall=all.filter(t=>t[4]!==2),o=new T.Object3D();
+ const inst=(g,m,l,f)=>{const q=new T.InstancedMesh(g,m,l.length);l.forEach((t,i)=>{o.rotation.set(0,i*1.7,0);f(t,i,q);o.updateMatrix();q.setMatrixAt(i,o.matrix)});return q},leaf=new T.MeshLambertMaterial({color:LC('#fff'),flatShading:true});
+ // crowns start about a third of the way up; shrubs sit on the ground
+ treeM=inst(new T.IcosahedronGeometry(1,1),leaf,rnd,([x,y,h,r,k],i,q)=>{const lo=k===2?0:h*.32;o.position.copy(P(x,y,(h+lo)/2));o.scale.set(r,(h-lo)/2,r);q.setColorAt(i,LC(k===3?'#b0604a':['#7f9c57','#8fa964','#6f8f52','#98ab5f'][i*7%4]))});
+ treeM.add(inst(new T.ConeGeometry(1,1,9),leaf,ev,([x,y,h,r],i,q)=>{o.position.copy(P(x,y,h*.54));o.scale.set(r*1.15,h*.92,r*1.15);q.setColorAt(i,LC(['#4f7350','#5a7d55'][i%2]))}));
+ const tk=inst(new T.CylinderGeometry(.6,1,1,7),new T.MeshLambertMaterial({color:LC('#7b6350')}),tall,([x,y,h])=>{const w=.06+h*.017;o.position.copy(P(x,y,h*.22));o.scale.set(w,h*.44,w)});
  treeM.trunk=tk;treeM.add(tk);sc.add(treeM);
  // buildings
  const PAL=['#c4946e','#eadfc6','#fbf8f0','#a39686','#8fb8c4','#6b6f73'].map(LC);

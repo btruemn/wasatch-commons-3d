@@ -18,9 +18,8 @@ button:hover{border-color:#1f2723}
 #zoom{position:fixed;z-index:3;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:grid;gap:6px}
 #zoom button{width:44px;padding:0;font-size:22px}
 #zoom svg{width:20px;height:20px}
-#top{position:fixed;z-index:3;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));display:flex;gap:8px;align-items:flex-start;pointer-events:none}
+#top{position:fixed;z-index:3;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));display:flex;gap:8px;justify-content:flex-end;pointer-events:none}
 #top>*{pointer-events:auto}
-h1{font-size:16px;line-height:1.25;margin:0 auto 0 0;background:#fff;border:1px solid #b9c0b8;border-radius:8px;padding:11px 14px}
 #cover{position:fixed;inset:0;z-index:2;cursor:pointer;display:flex;align-items:center;justify-content:center;background:rgba(31,39,35,.12);touch-action:auto}
 #cover button{pointer-events:none;padding:0 20px}
 dialog{border:0;border-radius:12px;padding:20px;width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;color:inherit}
@@ -31,14 +30,12 @@ dialog a.dl:hover{border-color:#1f2723}
 .dl b{display:flex;justify-content:space-between;gap:12px}
 .dl span{color:#525d56;font-size:14px}
 #err{position:fixed;inset:auto 12px 12px;z-index:4;background:#fff;border-radius:8px;padding:12px}
-@media (max-width:480px){body.embed h1{display:none}#top{justify-content:flex-end}}
 </style>
 </head>
 <body>
 <div id="map" role="application" aria-label="Zoomable aerial map of Wasatch Commons"></div>
 <div id="cover" hidden><button id="explore" type="button">Explore the map</button></div>
 <div id="top">
-  <h1>Wasatch Commons</h1>
   <button id="done" type="button" hidden>Done</button>
   <button id="get" type="button">Download</button>
 </div>

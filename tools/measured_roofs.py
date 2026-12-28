@@ -206,13 +206,22 @@ for b in OLD[:-1]:
     if walls_n:   # N: one wall footprint, cracks and steps under 25 cm closed, then cut up so that no two walls overlap
         foot = unary_union([c for c, _ in walls_n]).buffer(.12, join_style=2).buffer(-.12, join_style=2)
         foot = unary_union([Polygon(q.exterior, [i for i in q.interiors if Polygon(i).area > 3]) for q in polys(foot)])   # small closed pockets between walls are filled
+        walk = [(box(*w['b']), w['h']) for w in N.get('walk', [])]   # a covered walk: the ground floor stands back, the upper wall carries on above the posts
+        def wall(x, m):
+            top = lambda p, m=m: S[m][1](p)-SLAB/2
+            for B, h in walk:
+                for y in polys(x.intersection(B)): body.solid(y, lambda p, h=h: h, lambda p, h=h, top=top: max(h+.02, top(p)), 1, 1, 1)
+                x = x.difference(B)
+            for y in polys(x): body.solid(y, lambda p: 0, top, 1, 1, 1)
+        for w in N.get('walk', []):
+            for q in w['post']: body.solid(shapely.Point(q).buffer(.14, cap_style=3), lambda p: 0, lambda p, h=w['h']: h+.05, 5, 5, 5)
         done = Polygon(); order = sorted(walls_n, key=lambda cm: min(S[cm[1]][1](p) for p in polys(cm[0])[0].exterior.coords) if polys(cm[0]) else 0)
         for c, m in order:
-            for x in polys(c.difference(done)): body.solid(x, lambda p: 0, lambda p, m=m: S[m][1](p)-SLAB/2, 1, 1, 1)
+            for x in polys(c.difference(done)): wall(x, m)
             done = done.union(c)
         for m in sorted(S, key=lambda m: min(S[m][1](p) for p in S[m][0].exterior.coords)):   # the closed cracks, under the lowest roof above them
             for x in polys(foot.difference(done).intersection(full[m])):   # only cracks and closed pockets, walled on most sides; a filled outside corner would bulge out
-                if x.area > .002 and x.exterior.intersection(done.buffer(.01)).length > .7*x.exterior.length: body.solid(x, lambda p: 0, lambda p, m=m: S[m][1](p)-SLAB/2, 1, 1, 1)
+                if x.area > .002 and x.exterior.intersection(done.buffer(.01)).length > .7*x.exterior.length: wall(x, m)
             done = done.union(full[m].intersection(foot))
         cells.append(foot)
     gw = .45 if k != 'N' else .2   # N's walls meet at odd angles: close only cracks, not its real recesses

@@ -64,7 +64,7 @@ dialog a.dl:hover{border-color:#1f2723}
 </dialog>
 <div id="err" hidden>The map didn't load. Please refresh the page.</div>
 <script src="map-info.js?v=b6cbf4eb91"></script>
-<script src="layers.js?v=7dcdf11e"></script>
+<script src="layers.js?v=6b9ecffd"></script>
 <script src="viewer/openseadragon.min.js"></script>
 <script>
 const $=id=>document.getElementById(id), M=window.MAP;
@@ -82,7 +82,7 @@ if(matchMedia('(prefers-reduced-motion:reduce)').matches) v.animationTime=0;
 $('in').onclick=()=>{v.viewport.zoomBy(1.8);v.viewport.applyConstraints()};
 $('out').onclick=()=>{v.viewport.zoomBy(1/1.8);v.viewport.applyConstraints()};
 $('home').onclick=()=>v.viewport.goHome();
-// Layers drawn over the map, all in map pixels (1 cm). Trees: x, y, crown radius, kind. Drains: x, y, 1 seen or 0 estimated.
+// Layers drawn over the map, all in map pixels (1 cm). Trees: x, y, crown radius, kind. Drains and manholes: x, y, 1 seen or 0 estimated.
 const kinds=[['#4dff5a','Tree'],['#29b6ff','Evergreen'],['#ffd61f','Shrub'],['#ff4b3e','Red leaves']],on={};
 if(window.LAYERS){
   const c=$('marks'),g=c.getContext('2d'),L=window.LAYERS;
@@ -111,6 +111,11 @@ if(window.LAYERS){
       const [X,Y]=at(x,y),q=Math.max(6,k*(seen?60:130));
       g.beginPath();g.rect(X-q,Y-q,2*q,2*q);line(Math.max(2,lw),'#ffe600',seen?[]:[5,4]);
     }
+    if(on.manholes) for(const [x,y,seen] of L.manholes){
+      const [X,Y]=at(x,y);
+      ring(X,Y,Math.max(6,k*(seen?60:170)));line(Math.max(2,lw),'#f08cff',seen?[]:[5,4]);
+      if(seen){ring(X,Y,Math.max(2,Math.min(5,k*14)));g.fillStyle='#f08cff';g.fill()}
+    }
     if(on.poles) for(const [x,y] of L.poles){
       const [X,Y]=at(x,y),q=Math.max(5,Math.min(11,k*40));
       ring(X,Y,q+2.5);g.fillStyle='#fff';g.fill();ring(X,Y,q);g.fillStyle='#111';g.fill();ring(X,Y,q*.35);g.fillStyle='#ffe9a8';g.fill();
@@ -121,7 +126,8 @@ if(window.LAYERS){
     ['trees','Trees',icon('<circle cx="10" cy="10" r="8" fill="none" stroke="#1f9d2b" stroke-width="2"/><circle cx="10" cy="10" r="2.5" fill="#1f9d2b"/>'),kinds.map(([a,b])=>`<span><i style="background:${a}"></i>${b}</span>`).join('')+'<br>Dot = trunk, ring = branches'],
     ['poles','Light poles',icon('<circle cx="10" cy="10" r="7" fill="#111"/><circle cx="10" cy="10" r="2.5" fill="#ffe9a8"/>'),''],
     ['drains','Storm drains',icon('<rect x="3" y="3" width="14" height="14" fill="#1f2723"/><rect x="4" y="4" width="12" height="12" fill="none" stroke="#ffe600" stroke-width="2.5"/>'),'Dashed = approximate spot'],
-    ['swales','Swales',icon('<path d="M3 11c0-5 4-7 8-7s6 3 6 6-3 6-7 6-7-1-7-5z" fill="#a9d8fb" stroke="#1583d6" stroke-width="2"/>'),'']
+    ['swales','Swales',icon('<path d="M3 11c0-5 4-7 8-7s6 3 6 6-3 6-7 6-7-1-7-5z" fill="#a9d8fb" stroke="#1583d6" stroke-width="2"/>'),''],
+    ['manholes','Sewer manholes',icon('<circle cx="10" cy="10" r="8.5" fill="#1f2723"/><circle cx="10" cy="10" r="6.5" fill="none" stroke="#f08cff" stroke-width="2.5"/><circle cx="10" cy="10" r="1.8" fill="#f08cff"/>'),'Dashed = approximate spot']
   ].map(([id,t,i,n])=>`<label><input type="checkbox" data-layer="${id}">${t}${i}</label>${n&&`<p>${n}</p>`}`).join('');
   $('panel').onchange=e=>{on[e.target.dataset.layer]=e.target.checked;c.hidden=!Object.values(on).some(Boolean);draw()};
   $('layers').onclick=()=>{const open=$('panel').hidden;$('panel').hidden=!open;$('layers').setAttribute('aria-expanded',open)};
@@ -131,23 +137,22 @@ if(window.LAYERS){
 // Embedded in another page: the cover leaves scrolling to that page until someone chooses to explore.
 if(embed){
   document.body.classList.add('embed');
-  const here=location.href.split('#')[0];
   const live=on=>{$('cover').hidden=on;$('done').hidden=!on};
   live(false);
   $('cover').onclick=()=>live(true);
   $('done').onclick=()=>live(false);
   document.documentElement.addEventListener('mouseleave',e=>{if(!e.buttons)live(false)});
-  // Browsers can block downloads inside an embedded frame, so the choices open on the full page.
-  $('get').onclick=()=>window.open(here+'#download','_blank','noopener');
-}else $('get').onclick=()=>$('dlg').showModal();
+}
+$('get').onclick=()=>$('dlg').showModal();
 $('close').onclick=()=>$('dlg').close();
 $('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close()};
 const mb=b=>Math.round(b/1e6)+' MB', px=d=>d.w.toLocaleString('en-US')+' × '+d.h.toLocaleString('en-US')+' pixels';
+// Embedded, the two GitHub files start from a new tab: GitHub refuses to load inside a frame.
 $('list').innerHTML=[
   ['',{...M.easy,file:M.easy.file+'?v='+M.version},'Standard JPG','Opens on any phone or computer.'],
   [big,M.full,'Full-size JPG','Every detail. Best on a computer.'],
   [big,M.tif,'Original TIF','For mapping software. Includes map coordinates.']
-].map(([p,d,t,s])=>`<a class="dl" href="${p+d.file}" download><b>${t}<em style="font-style:normal">${mb(d.bytes)}</em></b><span>${s}<br>${px(d)}</span></a>`).join('');
+].map(([p,d,t,s])=>`<a class="dl" href="${p+d.file}" ${embed&&p?'target="_blank" rel="noopener"':'download'}><b>${t}<em style="font-style:normal">${mb(d.bytes)}</em></b><span>${s}<br>${px(d)}</span></a>`).join('');
 if(!embed&&location.hash==='#download') $('dlg').showModal();
 </script>
 </body>

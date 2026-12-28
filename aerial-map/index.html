@@ -20,6 +20,16 @@ button:hover{border-color:#1f2723}
 #zoom svg{width:20px;height:20px}
 #top{position:fixed;z-index:3;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));display:flex;gap:8px;justify-content:flex-end;pointer-events:none}
 #top>*{pointer-events:auto}
+#layers[aria-expanded=true]{background:#1f2723;border-color:#1f2723;color:#fff}
+#marks{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+#panel{position:fixed;z-index:3;right:12px;top:calc(64px + env(safe-area-inset-top));width:228px;max-height:calc(100% - 76px);overflow:auto;background:#fff;border:1px solid #b9c0b8;border-radius:8px;padding:6px 12px 10px}
+@media(max-height:640px){#panel{right:68px}}
+#panel label{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600;cursor:pointer}
+#panel input{width:20px;height:20px;margin:0;accent-color:#1f2723}
+#panel svg{width:20px;height:20px;margin-left:auto;flex:none}
+#panel p{margin:-4px 0 8px 30px;color:#525d56;font-size:14px}
+#panel p span{display:inline-flex;align-items:center;gap:5px;margin-right:10px;white-space:nowrap}
+#panel i{width:11px;height:11px;border-radius:50%;border:1px solid #1f2723}
 #cover{position:fixed;inset:0;z-index:2;cursor:pointer;display:flex;align-items:center;justify-content:center;background:rgba(31,39,35,.12);touch-action:auto}
 #cover button{pointer-events:none;padding:0 20px}
 dialog{border:0;border-radius:12px;padding:20px;width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;color:inherit}
@@ -34,9 +44,12 @@ dialog a.dl:hover{border-color:#1f2723}
 </head>
 <body>
 <div id="map" role="application" aria-label="Zoomable aerial map of Wasatch Commons"></div>
+<canvas id="marks" hidden></canvas>
+<div id="panel" hidden></div>
 <div id="cover" hidden><button id="explore" type="button">Explore the map</button></div>
 <div id="top">
   <button id="done" type="button" hidden>Done</button>
+  <button id="layers" type="button" aria-expanded="false" aria-controls="panel" hidden>Layers</button>
   <button id="get" type="button">Download</button>
 </div>
 <div id="zoom">
@@ -51,6 +64,7 @@ dialog a.dl:hover{border-color:#1f2723}
 </dialog>
 <div id="err" hidden>The map didn't load. Please refresh the page.</div>
 <script src="map-info.js?v=b6cbf4eb91"></script>
+<script src="layers.js?v=7dcdf11e"></script>
 <script src="viewer/openseadragon.min.js"></script>
 <script>
 const $=id=>document.getElementById(id), M=window.MAP;
@@ -68,6 +82,52 @@ if(matchMedia('(prefers-reduced-motion:reduce)').matches) v.animationTime=0;
 $('in').onclick=()=>{v.viewport.zoomBy(1.8);v.viewport.applyConstraints()};
 $('out').onclick=()=>{v.viewport.zoomBy(1/1.8);v.viewport.applyConstraints()};
 $('home').onclick=()=>v.viewport.goHome();
+// Layers drawn over the map, all in map pixels (1 cm). Trees: x, y, crown radius, kind. Drains: x, y, 1 seen or 0 estimated.
+const kinds=[['#4dff5a','Tree'],['#29b6ff','Evergreen'],['#ffd61f','Shrub'],['#ff4b3e','Red leaves']],on={};
+if(window.LAYERS){
+  const c=$('marks'),g=c.getContext('2d'),L=window.LAYERS;
+  const line=(w,col,dash=[])=>{g.setLineDash(dash);g.lineWidth=w+2;g.strokeStyle='rgba(20,26,22,.6)';g.stroke();g.lineWidth=w;g.strokeStyle=col;g.stroke();g.setLineDash([])};
+  const ring=(X,Y,q)=>{g.beginPath();g.arc(X,Y,q,0,7)};
+  const draw=()=>{
+    const r=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight;
+    if(!w) return;
+    if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}
+    g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);
+    const o=v.viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(0,0)),
+      k=(v.viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(M.width,0)).x-o.x)/M.width,
+      lw=Math.max(1.5,Math.min(4,k*12)),at=(x,y)=>[o.x+x*k,o.y+y*k];
+    if(on.swales) for(const p of L.swales){
+      const q=p.map(([x,y])=>at(x,y)),n=q.length,mid=i=>[(q[i%n][0]+q[(i+1)%n][0])/2,(q[i%n][1]+q[(i+1)%n][1])/2];
+      g.beginPath();g.moveTo(...mid(0));for(let i=1;i<=n;i++) g.quadraticCurveTo(...q[i%n],...mid(i));g.closePath();
+      g.fillStyle='rgba(38,150,255,.28)';g.fill();line(lw,'#5cc4ff');
+    }
+    if(on.trees) for(const [x,y,s,t] of L.trees){
+      const [X,Y]=at(x,y),q=s*k;
+      if(X+q<0||Y+q<0||X-q>w||Y-q>h) continue;
+      ring(X,Y,q);line(lw,kinds[t][0]);
+      ring(X,Y,Math.max(2,Math.min(9,k*30)));g.fillStyle=kinds[t][0];g.fill();g.lineWidth=1;g.strokeStyle='#141a16';g.stroke();
+    }
+    if(on.drains) for(const [x,y,seen] of L.drains){
+      const [X,Y]=at(x,y),q=Math.max(6,k*(seen?60:130));
+      g.beginPath();g.rect(X-q,Y-q,2*q,2*q);line(Math.max(2,lw),'#ffe600',seen?[]:[5,4]);
+    }
+    if(on.poles) for(const [x,y] of L.poles){
+      const [X,Y]=at(x,y),q=Math.max(5,Math.min(11,k*40));
+      ring(X,Y,q+2.5);g.fillStyle='#fff';g.fill();ring(X,Y,q);g.fillStyle='#111';g.fill();ring(X,Y,q*.35);g.fillStyle='#ffe9a8';g.fill();
+    }
+  };
+  const icon=a=>`<svg viewBox="0 0 20 20" aria-hidden="true">${a}</svg>`;
+  $('panel').innerHTML=[
+    ['trees','Trees',icon('<circle cx="10" cy="10" r="8" fill="none" stroke="#1f9d2b" stroke-width="2"/><circle cx="10" cy="10" r="2.5" fill="#1f9d2b"/>'),kinds.map(([a,b])=>`<span><i style="background:${a}"></i>${b}</span>`).join('')+'<br>Dot = trunk, ring = branches'],
+    ['poles','Light poles',icon('<circle cx="10" cy="10" r="7" fill="#111"/><circle cx="10" cy="10" r="2.5" fill="#ffe9a8"/>'),''],
+    ['drains','Storm drains',icon('<rect x="3" y="3" width="14" height="14" fill="#1f2723"/><rect x="4" y="4" width="12" height="12" fill="none" stroke="#ffe600" stroke-width="2.5"/>'),'Dashed = approximate spot'],
+    ['swales','Swales',icon('<path d="M3 11c0-5 4-7 8-7s6 3 6 6-3 6-7 6-7-1-7-5z" fill="#a9d8fb" stroke="#1583d6" stroke-width="2"/>'),'']
+  ].map(([id,t,i,n])=>`<label><input type="checkbox" data-layer="${id}">${t}${i}</label>${n&&`<p>${n}</p>`}`).join('');
+  $('panel').onchange=e=>{on[e.target.dataset.layer]=e.target.checked;c.hidden=!Object.values(on).some(Boolean);draw()};
+  $('layers').onclick=()=>{const open=$('panel').hidden;$('panel').hidden=!open;$('layers').setAttribute('aria-expanded',open)};
+  v.addHandler('open',()=>$('layers').hidden=false);
+  v.addHandler('update-viewport',draw);v.addHandler('resize',()=>requestAnimationFrame(draw));
+}
 // Embedded in another page: the cover leaves scrolling to that page until someone chooses to explore.
 if(embed){
   document.body.classList.add('embed');

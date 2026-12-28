@@ -34,11 +34,16 @@ button:hover{border-color:#1f2723}
 #cover button{pointer-events:none;padding:0 20px}
 dialog{border:0;border-radius:12px;padding:20px;width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;color:inherit}
 dialog::backdrop{background:rgba(31,39,35,.5)}
-dialog h2{margin:0 0 12px;font-size:20px}
+#head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}
+dialog h2{margin:0;font-size:20px}
 dialog a.dl{display:block;border:1px solid #b9c0b8;border-radius:8px;padding:12px 14px;margin:0 0 10px;color:inherit;text-decoration:none}
+dialog a.dl:last-child{margin:0}
 dialog a.dl:hover{border-color:#1f2723}
 .dl b{display:flex;justify-content:space-between;gap:12px}
 .dl span{color:#525d56;font-size:14px}
+#note{margin:0 0 12px;color:#525d56;font-size:14px}
+#note:empty{display:none}
+a.dl[aria-busy=true]{opacity:.6;pointer-events:none}
 #err{position:fixed;inset:auto 12px 12px;z-index:4;background:#fff;border-radius:8px;padding:12px}
 </style>
 </head>
@@ -58,9 +63,9 @@ dialog a.dl:hover{border-color:#1f2723}
   <button id="home" type="button" aria-label="Show the whole map"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 7V2h5M13 2h5v5M18 13v5h-5M7 18H2v-5"/></svg></button>
 </div>
 <dialog id="dlg" aria-labelledby="dt">
-  <h2 id="dt">Download the map</h2>
+  <div id="head"><h2 id="dt">Download the map</h2><button id="close" type="button">Close</button></div>
+  <p id="note" role="status"></p>
   <div id="list"></div>
-  <button id="close" type="button">Close</button>
 </dialog>
 <div id="err" hidden>The map didn't load. Please refresh the page.</div>
 <script src="map-info.js?v=b6cbf4eb91"></script>
@@ -84,18 +89,23 @@ $('out').onclick=()=>{v.viewport.zoomBy(1/1.8);v.viewport.applyConstraints()};
 $('home').onclick=()=>v.viewport.goHome();
 // Layers drawn over the map, all in map pixels (1 cm). Trees: x, y, crown radius, kind. Drains and manholes: x, y, 1 seen or 0 estimated.
 const kinds=[['#4dff5a','Tree'],['#29b6ff','Evergreen'],['#ffd61f','Shrub'],['#ff4b3e','Red leaves']],on={};
+let paint;
 if(window.LAYERS){
-  const c=$('marks'),g=c.getContext('2d'),L=window.LAYERS;
+  const c=$('marks'),screen=c.getContext('2d'),L=window.LAYERS;
+  let g=screen;
   const line=(w,col,dash=[])=>{g.setLineDash(dash);g.lineWidth=w+2;g.strokeStyle='rgba(20,26,22,.6)';g.stroke();g.lineWidth=w;g.strokeStyle=col;g.stroke();g.setLineDash([])};
   const ring=(X,Y,q)=>{g.beginPath();g.arc(X,Y,q,0,7)};
   const draw=()=>{
     const r=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight;
     if(!w) return;
     if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}
-    g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);
+    g=screen;g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);
     const o=v.viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(0,0)),
-      k=(v.viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(M.width,0)).x-o.x)/M.width,
-      lw=Math.max(1.5,Math.min(4,k*12)),at=(x,y)=>[o.x+x*k,o.y+y*k];
+      k=(v.viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(M.width,0)).x-o.x)/M.width;
+    marks(o,k,w,h);
+  };
+  const marks=(o,k,w,h)=>{
+    const lw=Math.max(1.5,Math.min(4,k*12)),at=(x,y)=>[o.x+x*k,o.y+y*k];
     if(on.swales) for(const p of L.swales){
       const q=p.map(([x,y])=>at(x,y)),n=q.length,mid=i=>[(q[i%n][0]+q[(i+1)%n][0])/2,(q[i%n][1]+q[(i+1)%n][1])/2];
       g.beginPath();g.moveTo(...mid(0));for(let i=1;i<=n;i++) g.quadraticCurveTo(...q[i%n],...mid(i));g.closePath();
@@ -121,6 +131,21 @@ if(window.LAYERS){
       ring(X,Y,q+2.5);g.fillStyle='#fff';g.fill();ring(X,Y,q);g.fillStyle='#111';g.fill();ring(X,Y,q*.35);g.fillStyle='#ffe9a8';g.fill();
     }
   };
+  // Draws the ticked layers on a saved picture W pixels wide, with a key in the empty top right corner.
+  paint=(ctx,W,H)=>{
+    const u=W/1950;g=ctx;g.setTransform(u,0,0,u,0,0);marks({x:0,y:0},1950/M.width,1950,H/u);
+    const dot=(x,y,q,col)=>{ring(x,y,q);g.fillStyle=col;g.fill()},key=[];
+    if(on.trees) for(const [col,t] of kinds) key.push([t,(x,y)=>{ring(x,y,8);line(1.5,col);dot(x,y,2.5,col)}]);
+    if(on.poles) key.push(['Light pole',(x,y)=>{dot(x,y,7,'#111');dot(x,y,2.5,'#ffe9a8')}]);
+    if(on.drains) key.push(['Storm drain',(x,y)=>{g.beginPath();g.rect(x-7,y-7,14,14);line(2,'#ffe600')}]);
+    if(on.swales) key.push(['Swale',(x,y)=>{dot(x,y,8,'#a9d8fb');line(1.5,'#1583d6')}]);
+    if(on.manholes) key.push(['Sewer manhole',(x,y)=>{ring(x,y,7);line(2,'#f08cff');dot(x,y,2.5,'#f08cff')}]);
+    if(on.drains||on.manholes) key.push(['Dashed = approximate spot']);
+    const x=1950-250,h=key.length*26+20;
+    g.fillStyle='#fff';g.fillRect(x,16,234,h);g.lineWidth=1;g.strokeStyle='#b9c0b8';g.strokeRect(x,16,234,h);
+    g.font='600 15px system-ui,-apple-system,"Segoe UI",sans-serif';g.textBaseline='middle';
+    key.forEach(([l,d],i)=>{const y=39+i*26;if(d) d(x+22,y);g.fillStyle='#1f2723';g.fillText(l,x+(d?42:14),y)});
+  };
   const icon=a=>`<svg viewBox="0 0 20 20" aria-hidden="true">${a}</svg>`;
   $('panel').innerHTML=[
     ['trees','Trees',icon('<circle cx="10" cy="10" r="8" fill="none" stroke="#1f9d2b" stroke-width="2"/><circle cx="10" cy="10" r="2.5" fill="#1f9d2b"/>'),kinds.map(([a,b])=>`<span><i style="background:${a}"></i>${b}</span>`).join('')+'<br>Dot = trunk, ring = branches'],
@@ -143,17 +168,48 @@ if(embed){
   $('done').onclick=()=>live(false);
   document.documentElement.addEventListener('mouseleave',e=>{if(!e.buttons)live(false)});
 }
-$('get').onclick=()=>$('dlg').showModal();
 $('close').onclick=()=>$('dlg').close();
 $('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close()};
 const mb=b=>Math.round(b/1e6)+' MB', px=d=>d.w.toLocaleString('en-US')+' × '+d.h.toLocaleString('en-US')+' pixels';
+const names={trees:'trees',poles:'light poles',drains:'storm drains',swales:'swales',manholes:'sewer manholes'};
+const ticked=()=>Object.keys(names).filter(i=>on[i]).map(i=>names[i]);
 // Embedded, the two GitHub files start from a new tab: GitHub refuses to load inside a frame.
-$('list').innerHTML=[
-  ['',{...M.easy,file:M.easy.file+'?v='+M.version},'Standard JPG','Opens on any phone or computer.'],
-  [big,M.full,'Full-size JPG','Every detail. Best on a computer.'],
-  [big,M.tif,'Original TIF','For mapping software. Includes map coordinates.']
-].map(([p,d,t,s])=>`<a class="dl" href="${p+d.file}" ${embed&&p?'target="_blank" rel="noopener"':'download'}><b>${t}<em style="font-style:normal">${mb(d.bytes)}</em></b><span>${s}<br>${px(d)}</span></a>`).join('');
-if(!embed&&location.hash==='#download') $('dlg').showModal();
+const show=()=>{
+  const t=ticked();
+  $('list').innerHTML=[
+    ['',{...M.easy,file:M.easy.file+'?v='+M.version},'Standard JPG',t.length?'Includes the layers you ticked: '+t.join(', ')+'.':'Opens on any phone or computer.'],
+    [big,M.full,'Full-size JPG','Every detail. Best on a computer.'+(t.length?' Map only, no layers.':'')],
+    [big,M.tif,'Original TIF','For mapping software. Includes map coordinates.'+(t.length?' Map only, no layers.':'')]
+  ].map(([p,d,n,s])=>`<a class="dl" href="${p+d.file}" ${embed&&p?'target="_blank" rel="noopener"':'download'}><b>${n}<em style="font-style:normal">${!p&&t.length?'about ':''}${mb(d.bytes)}</em></b><span>${s}<br>${px(d)}</span></a>`).join('');
+  $('note').textContent=t.length||!window.LAYERS?'':'To include trees or other layers in the Standard JPG, tick them under Layers first.';
+  if(t.length) $('list').firstChild.onclick=e=>{e.preventDefault();save(e.currentTarget)};
+  if(!$('dlg').open) $('dlg').showModal();
+};
+$('get').onclick=show;
+// The map with the ticked layers drawn on, made in the browser. Some phones can't make a picture this big, so smaller sizes follow.
+const save=async a=>{
+  a.setAttribute('aria-busy','true');$('note').textContent='Adding the layers to the map…';
+  try{
+    const img=new Image();img.src=a.href;await img.decode();
+    let blob,w,h;
+    for(const f of [1,.6,.4]){
+      const c=document.createElement('canvas');w=c.width=Math.round(img.naturalWidth*f);h=c.height=Math.round(img.naturalHeight*f);
+      const g=c.getContext('2d');
+      if(g){
+        g.drawImage(img,0,0,w,h);paint(g,w,h);
+        if(g.getImageData(w>>1,h>>1,1,1).data[3]===255) blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));
+      }
+      c.width=c.height=0;
+      if(blob) break;
+    }
+    if(!blob) throw 0;
+    const l=document.createElement('a');l.href=URL.createObjectURL(blob);l.download='wasatch-commons-map-with-layers.jpg';
+    document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(l.href),6e4);
+    $('note').textContent=w<img.naturalWidth?`Downloaded at ${px({w,h})}, the largest this device can make.`:'Your download has started.';
+  }catch(e){$('note').textContent='This device couldn\'t add the layers. Untick them to download the plain map, or try a computer.'}
+  a.removeAttribute('aria-busy');
+};
+if(!embed&&location.hash==='#download') show();
 </script>
 </body>
 </html>

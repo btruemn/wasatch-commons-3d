@@ -9,7 +9,7 @@ Do not run the older fix_*, snap_* or add_decks tools afterwards; this replaces 
 """
 import json, sys, math, hashlib, pathlib, datetime
 import numpy as np, shapely
-from shapely.geometry import Polygon, box, LineString
+from shapely.geometry import Polygon, box, LineString, Point
 from shapely.ops import unary_union, polylabel
 from shapely.affinity import affine_transform
 HERE = pathlib.Path(__file__).parent; OUT = HERE.parent/'roofs'/'model.json'; PAGE = HERE.parent/'roofs'/'index.html'
@@ -252,18 +252,33 @@ for b in OLD[:-1]:
             def rect(f0, f1, s0, s1):   # f: distance out from the house; s: along the front
                 p = [0, 0]; q = [0, 0]; p[ax], q[ax] = house[ax]-sg*f0, house[ax]-sg*f1; p[a], q[a] = s0, s1; return box(min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1]))
             dep = abs(front[ax]-house[ax]); in_ = max(polys(rect(0, dep-.06, lo[a]+T_, hi[a]-T_).difference(everything)), key=lambda g: g.area)
-            inn = max([0]+[back[m] for m, (Q, _, _) in S.items() if m in back and Q.distance(rect(0, dep, lo[a], hi[a])) < .2])+EAVE*(1 if not back else 0)   # how far behind the eave the house wall is
+            # how far behind the eave the house wall really is, measured on the walls just built, so the deck runs right into it
+            at = {}
+            for x_ in np.arange(lo[a]+.03, hi[a], .05):
+                p_ = [0, 0]; q_ = [0, 0]; p_[ax], q_[ax] = house[ax], house[ax]+sg*1.3; p_[a] = q_[a] = x_; g_ = LineString([p_, q_]).intersection(solidw)
+                if not g_.is_empty: at[x_] = min(sg*(c_[ax]-house[ax]) for h_ in (g_.geoms if hasattr(g_, 'geoms') else [g_]) for c_ in h_.coords)
+            inn = max(np.median(list(at.values())), *[t for x_, t in at.items() if t < np.median(list(at.values()))+.15])+.06
+            p_ = [0, 0]; q_ = [0, 0]; p_[ax] = q_[ax] = house[ax]+sg*(inn+.04); p_[a], q_[a] = lo[a]-1, hi[a]+1; g_ = LineString([p_, q_]).intersection(solidw)   # where the house wall behind the deck starts and ends
+            ends = max((sorted(c_[a] for c_ in h_.coords) for h_ in (g_.geoms if hasattr(g_, 'geoms') else [g_])), key=lambda e: min(e[-1], hi[a])-max(e[0], lo[a])); was = lo[a], hi[a]
+            if .005 < ends[0]-lo[a] < .25: lo[a] = ends[0]   # the deck's side wall is one flat face with the house's own side wall, as the drone photos show
+            if .005 < hi[a]-ends[-1] < .25: hi[a] = ends[-1]
+            print('deck', k, n, 'house wall', round(min(at.values()), 2), 'to', round(inn-.06, 2), 'behind the eave;', 'side moved to the corner: %s -> %s' % (was, (round(lo[a], 2), round(hi[a], 2))) if was != (lo[a], hi[a]) else 'sides kept')
             wedge = None
             if d['w']:   # the side wall that runs out at an angle to the house wall
-                p0, p1 = np.array(d['w'][0], float), np.array(d['w'][1], float); dr = p1-p0; t = (house[ax]+sg*inn-p0[ax])/dr[ax]; p1 = p0+dr*t; mid = np.array(p0); mid[a] = (lo[a]+hi[a])/2; far = np.array(mid); far[ax] = p1[ax]; wedge = Polygon([p0, p1, far, mid]).buffer(0); d = dict(d, w=[p0.tolist(), p1.tolist()])
-            room = unary_union([rect(-inn-.05, dep-d['room'], lo[a], hi[a])]+([wedge] if wedge else [])); room = max(polys(room.buffer(.01, join_style=2).buffer(-.01, join_style=2)), key=lambda g: g.area)
-            body.solid(room, lambda p: 0, lambda p: zf, 1, 3, 1); body.solid(rect(dep-d['room']-.05, dep, lo[a], hi[a]), lambda p: zf-.28, lambda p: zf-.005, 1, 3, 2)
+                p0, p1 = np.array(d['w'][0], float), np.array(d['w'][1], float); dr = p1-p0; t = (house[ax]+sg*inn-p0[ax])/dr[ax]; p1 = p0+dr*t; way = np.sign(p1[a]-p0[a])
+                p_ = [0, 0]; q_ = [0, 0]; p_[ax] = q_[ax] = house[ax]+sg*(inn+.04); half_ = .1*np.hypot(*dr)/abs(dr[ax])-.06*abs(dr[a]/dr[ax]); p_[a], q_[a] = p0[a], p1[a]+way*2; g_ = LineString([p_, q_]).intersection(solidw); at_ = list(p_); at_[a] = p1[a]
+                run = min((g_.geoms if hasattr(g_, 'geoms') else [g_]), key=lambda h_: h_.distance(Point(at_))); e_ = max(way*c_[a] for c_ in run.coords)*way; short = way*(e_-p1[a])-half_   # from the outer face of the angled wall to the house corner
+                if .003 < abs(short) < .25: print('   angled wall ended', round(short*100, 1), 'cm from the house corner, now on it', k, n); p1[a] = e_-way*half_
+                mid = np.array(p0); mid[a] = (lo[a]+hi[a])/2; far = np.array(mid); far[ax] = p1[ax]; wedge = Polygon([p0, p1, far, mid]).buffer(0); d = dict(d, w=[p0.tolist(), p1.tolist()])
+            room = unary_union([rect(-inn, dep-d['room'], lo[a], hi[a])]+([wedge, LineString(d['w']).buffer(.1, cap_style=2)] if wedge else [])); room = max(polys(room.buffer(.01, join_style=2).buffer(-.01, join_style=2)), key=lambda g: g.area)
+            body.solid(room, lambda p: 0, lambda p: zf, 1, 1, 1); body.solid(rect(dep-d['room']-.05, dep, lo[a], hi[a]), lambda p: zf-.28, lambda p: zf-.005, 1, 3, 2)
             half = dep-1.75; EAR = .05; f0w = abs(d['w'][0][ax]-house[ax]) if d['w'] else 0
             for s0, s1 in ((lo[a], lo[a]+T_), (hi[a]-T_, hi[a])):   # stucco side walls: tall by the house, low further out
                 near_w = wedge is not None and abs((s0+s1)/2-d['w'][0][a]) < .5; f0 = abs(d['w'][0][ax]-house[ax]) if near_w else -inn
                 body.solid(rect(f0, half, s0, s1), lambda p: zf-.05, lambda p: zf+.95, 1, 1, 1); body.solid(rect(half, dep-d['room'], s0, s1), lambda p: zf-.05, lambda p: zf+.6, 1, 1, 1)
             if d['w']: body.solid(LineString(d['w']).buffer(.1, cap_style=2), lambda p: zf-.05, lambda p: zf+.95, 1, 1, 1)
             floor = unary_union([rect(-inn, dep-.06, lo[a]+T_, hi[a]-T_), rect(dep-d['room'], dep-.06, lo[a]+EAR, hi[a]-EAR)]+([wedge.difference(LineString(d['w']).buffer(.1, cap_style=2)).difference(rect(f0w, dep, lo[a], lo[a]+T_).union(rect(f0w, dep, hi[a]-T_, hi[a])))] if wedge else []))   # all of the floor you can stand on: back to the house wall, out to the angled wall and the railings
+            floor = floor.difference(solidw)   # it ends at the house wall
             floor = max(polys(floor.buffer(.01, join_style=2).buffer(-.01, join_style=2).simplify(.02)), key=lambda g: g.area)
             c = list(shapely.geometry.polygon.orient(floor, 1).exterior.coords)
             corner = lambda f, x: W([x, house[1]-sg*f] if ax else [house[0]-sg*f, x]); r2 = lambda p, q: [round(x, 2) for x in (*p, *q)]

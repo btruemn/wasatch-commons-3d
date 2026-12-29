@@ -146,11 +146,13 @@ for b in OLD[:-1]:
         near[n] = (level, higher)
     # walls stand EAVE in from an open edge. The narrow strips along the ridges are overhangs: the wall is under the ridge.
     wall = {n: Polygon() if n in strips else P if n == 'N13' else P.intersection(unary_union(near[n][0]).buffer(-EAVE, join_style=2)) for n, (P, z, s) in S.items()}
+    deep = {n: box(q[0], q[2], q[1], q[3]) for n, q in N.get('deep', {}).items()}   # no wall here: photos show it stands deeper under this eave than EAVE
+    for n, q in deep.items(): wall[n] = wall[n].difference(q)
     full = {}
     for again in range(2):   # second time round, the walls under the ridge strips are known too and stop a neighbour's roof
         if again:
             for n, (P, z, s) in S.items():
-                if n not in strips and n != 'N13': wall[n] = wall[n].union(full[n].intersection(unary_union([full[n]]+near[n][0]).buffer(-EAVE, join_style=2)))
+                if n not in strips and n != 'N13': wall[n] = wall[n].union(full[n].intersection(unary_union([full[n]]+near[n][0]).buffer(-EAVE, join_style=2))).difference(deep.get(n, Polygon()))
         for n, (P, z, s) in S.items():   # a lower roof carries on under the eave above it until it meets the wall
             hi = [S[m][0] for m in near[n][1]]; ext = [P]
             if hi:
@@ -206,6 +208,8 @@ for b in OLD[:-1]:
         if n in strips: continue
         # a lower neighbour's wall is left out, so the upper wall stays one flat face above the lower roof
         cell = full[n] if n == 'N13' else full[n].intersection(unary_union([full[n]]+near[n][0]+[wall[m].buffer(.01) if k == 'N' else wall[m].buffer(.01).intersection(not_below(S[m][1], z)) for m in S if m != n and n not in near[m][1]]).buffer(-EAVE, join_style=2))
+        if n in deep: cell = cell.difference(deep[n])
+        if n in opened and any(m in deep for m in near[n][1]): cell = cell.intersection(everything.buffer(-EAVE, join_style=2))   # the porch gable stays flush with the wall behind it
         if k != 'N': cell = tidy(cell, .05)
         for m in near[n][1]:   # beside a wall that was moved back to one flat face, this wall runs on in its own line
             if m not in face_ or m in strips or n in opened: continue

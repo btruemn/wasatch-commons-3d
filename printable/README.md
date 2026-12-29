@@ -1,5 +1,7 @@
 # Printable building models
 
+The STL and 3MF files were removed on December 29, 2026 because they no longer matched the current roof model. The notes below describe the files the script makes when it is run again.
+
 One model per building (A–N, no I), in two formats with the same geometry:
 
 - `stl/Building_X_1-200.stl`

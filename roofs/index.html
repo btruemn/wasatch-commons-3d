@@ -120,7 +120,7 @@ const G=s=>mode==='u'?s.un:s.b,list=()=>mode==='u'?U:B;
 const uh=u=>/^\d/.test(u.k)?'unit-'+u.k.split(' ')[0]:u.k.toLowerCase().replace(' ','-');
 const uname=u=>/&/.test(u.k)?'Units '+u.k:/^\d/.test(u.k)?'Unit '+u.k:u.k;
 
-const VER='0a7f8bf0',DATA='model.json?v=0a7f8bf0'; // VER must match v in model.json; mksite.py sets both
+const VER='8cf81f6e',DATA='model.json?v=8cf81f6e'; // VER must match v in model.json; mksite.py sets both
 async function start(){
  if(!T||!T.OrbitControls)throw Error('lib');
  let d;for(const c of['no-cache','reload']){const r=await fetch(DATA,{cache:c});if(!r.ok)throw Error('data');d=await r.json();if(d[d.length-1].v===VER)break} // an old saved copy of the data is fetched again
@@ -169,7 +169,7 @@ function build(){
  sc=new T.Scene();cam=new T.PerspectiveCamera(38,1,1,900);
  hemi=new T.HemisphereLight('#ffffff','#cfc4ac',.8);sc.add(hemi);
  sun=new T.DirectionalLight('#fff3e0',.42);sun.position.set(-165,245,145);sun.target.position.set(-25,0,0);sc.add(sun,sun.target);
- sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:-125,right:125,top:125,bottom:-125,near:20,far:620});sun.shadow.bias=-.0006;sun.shadow.normalBias=.06;
+ sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:-125,right:125,top:125,bottom:-125,near:20,far:620});sun.shadow.bias=-.0004;sun.shadow.normalBias=.02;
  const g0=new T.Mesh(new T.CircleGeometry(420,48),new T.MeshLambertMaterial({color:LC('#cfd2a6')}));g0.rotation.x=-Math.PI/2;g0.receiveShadow=true;sc.add(under(g0));ground=g0;
  const w=site.way;ribbon(w.utah,9,'#8f8c86',.0);ribbon(w.cheyenne,9,'#8f8c86',0);ribbon(w.westdrive,6.5,'#8f8c86',.05);ribbon(w.eastdrive,6.5,'#8f8c86',.05);
  flat([[-85,23],[-65,23],[-65,-11],[-85,-11]],'#8f8c86',.1);flat([[21,-9],[42,-9],[42,-47],[21,-47]],'#8f8c86',.1);
@@ -192,7 +192,7 @@ function build(){
  for(const b of B){
   const v=[],c=[];b.f.forEach((i,j)=>{v.push(b.v[i*3]/100,b.v[i*3+2]/100,-b.v[i*3+1]/100);const q=PAL[b.c[j/3|0]];c.push(q.r,q.g,q.b)});
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));g.computeVertexNormals();
-  const m=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true}));m.castShadow=m.receiveShadow=true;m.userData.b=b;sc.add(m);bodies.push(m);
+  const m=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true,shadowSide:T.DoubleSide}));m.castShadow=m.receiveShadow=true;m.userData.b=b;sc.add(m);bodies.push(m);
   b.b.forEach(q=>{const x=boxAt(q[0],q[1],q[2],q[3],q[4],q[5],q[6],'#f4f3ee');x.userData.b=b;bodies.push(x)});
   b.p.forEach(q=>{const m=quad(q.p,q.t==='solar'?'#25406b':'#5d5149',.05);m.material.polygonOffset=true;m.material.polygonOffsetFactor=-2;m.material.polygonOffsetUnits=-8});
   for(const s of b.s){

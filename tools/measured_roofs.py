@@ -275,7 +275,8 @@ for b in OLD[:-1]:
                 p0, p1 = np.array(d['w'][0], float), np.array(d['w'][1], float); dr = p1-p0; t = (house[ax]+sg*inn-p0[ax])/dr[ax]; p1 = p0+dr*t; way = np.sign(p1[a]-p0[a])
                 p_ = [0, 0]; q_ = [0, 0]; p_[ax] = q_[ax] = house[ax]+sg*(inn+.04); half_ = .1*np.hypot(*dr)/abs(dr[ax])-.06*abs(dr[a]/dr[ax]); p_[a], q_[a] = p0[a], p1[a]+way*2; g_ = LineString([p_, q_]).intersection(solidw); at_ = list(p_); at_[a] = p1[a]
                 run = min((g_.geoms if hasattr(g_, 'geoms') else [g_]), key=lambda h_: h_.distance(Point(at_))); e_ = max(way*c_[a] for c_ in run.coords)*way; short = way*(e_-p1[a])-half_   # from the outer face of the angled wall to the house corner
-                if .003 < abs(short) < .25: print('   angled wall ended', round(short*100, 1), 'cm from the house corner, now on it', k, n); p1[a] = e_-way*half_
+                print('   angled wall', k, n, 'outer face to house corner: %.1f cm' % (short*100))
+                if short < -.003 or .003 < short < .25: print('   angled wall ended', round(short*100, 1), 'cm from the house corner, now on it', k, n); p1[a] = e_-way*half_
                 mid = np.array(p0); mid[a] = (lo[a]+hi[a])/2; far = np.array(mid); far[ax] = p1[ax]; wedge = Polygon([p0, p1, far, mid]).buffer(0); d = dict(d, w=[p0.tolist(), p1.tolist()])
             room = unary_union([rect(-inn, dep-d['room'], lo[a], hi[a])]+([wedge, LineString(d['w']).buffer(.1, cap_style=2)] if wedge else [])); room = max(polys(room.buffer(.01, join_style=2).buffer(-.01, join_style=2)), key=lambda g: g.area)
             body.solid(room, lambda p: 0, lambda p: zf, 1, 1, 1); body.solid(rect(dep-d['room']-.05, dep, lo[a], hi[a]), lambda p: zf-.28, lambda p: zf-.005, 1, 3, 2)

@@ -242,6 +242,8 @@ for b in OLD[:-1]:
                 c = r.representative_point(); tops = [S[t][1] for t in S if full[t].buffer(.01).contains(c)]
                 if r.area > (.003 if small else .01): body.solid(r.buffer(.002, join_style=2).intersection(flat) if small else r.buffer(.01, join_style=2),   # a small one ends on the walls' own corners, so it is exactly flush
                                          lambda p: 0, lambda p: min(t(p) for t in tops)-SLAB/2, 1, 1, 1); print(k, 'groove', m, round(r.area, 2), [round(x, 2) for x in r.bounds])
+    for u0, v0, u1, v1, z0 in N.get('plug', []):   # hairline steps beside a porch, closed from the porch roof up
+        c = box(u0, v0, u1, v1); body.solid(c, lambda p: z0, lambda p: min(S[t][1](p) for t in S if full[t].intersects(c))-SLAB/2, 1, 1, 1)
     secs = []
     for o in b['s']:
         s = dict(o); n = s['id']; kind = s.get('k')
@@ -262,6 +264,11 @@ for b in OLD[:-1]:
             ends = max((sorted(c_[a] for c_ in h_.coords) for h_ in (g_.geoms if hasattr(g_, 'geoms') else [g_])), key=lambda e: min(e[-1], hi[a])-max(e[0], lo[a])); was = lo[a], hi[a]
             if .005 < ends[0]-lo[a] < .25: lo[a] = ends[0]   # the deck's side wall is one flat face with the house's own side wall, as the drone photos show
             if .005 < hi[a]-ends[-1] < .25: hi[a] = ends[-1]
+            for side_ in (0, 1):   # a house wall that runs out right beside the deck: the deck's side wall stands against it
+                w_ = rect(.1, .9, lo[a]-.25, lo[a]) if side_ == 0 else rect(.1, .9, hi[a], hi[a]+.25); w_ = w_.intersection(solidw)
+                if w_.area > .01:
+                    if side_ == 0: lo[a] = w_.bounds[a+2]
+                    else: hi[a] = w_.bounds[a]
             print('deck', k, n, 'house wall', round(min(at.values()), 2), 'to', round(inn-.06, 2), 'behind the eave;', 'side moved to the corner: %s -> %s' % (was, (round(lo[a], 2), round(hi[a], 2))) if was != (lo[a], hi[a]) else 'sides kept')
             wedge = None
             if d['w']:   # the side wall that runs out at an angle to the house wall
@@ -277,6 +284,9 @@ for b in OLD[:-1]:
                 near_w = wedge is not None and abs((s0+s1)/2-d['w'][0][a]) < .5; f0 = abs(d['w'][0][ax]-house[ax]) if near_w else -inn
                 body.solid(rect(f0, half, s0, s1), lambda p: zf-.05, lambda p: zf+.95, 1, 1, 1); body.solid(rect(half, dep-d['room'], s0, s1), lambda p: zf-.05, lambda p: zf+.6, 1, 1, 1)
             if d['w']: body.solid(LineString(d['w']).buffer(.1, cap_style=2), lambda p: zf-.05, lambda p: zf+.95, 1, 1, 1)
+            if d['w']:   # the little notch in the bend between the straight and the angled side wall
+                w_ = d['w'][0]; f_ = abs(w_[ax]-house[ax]); e0_ = lo[a] if abs(w_[a]-lo[a]) < abs(w_[a]-hi[a]) else hi[a]-T_; ends_ = rect(f_, f_+.05, e0_, e0_+T_).union(LineString(d['w']).buffer(.1, cap_style=2).intersection(Point(w_).buffer(.13)))
+                bend = ends_.convex_hull; body.solid(bend, lambda p: zf-.05, lambda p: zf+.949, 1, 1, 1)
             floor = unary_union([rect(-inn, dep-.06, lo[a]+T_, hi[a]-T_), rect(dep-d['room'], dep-.06, lo[a]+EAR, hi[a]-EAR)]+([wedge.difference(LineString(d['w']).buffer(.1, cap_style=2)).difference(rect(f0w, dep, lo[a], lo[a]+T_).union(rect(f0w, dep, hi[a]-T_, hi[a])))] if wedge else []))   # all of the floor you can stand on: back to the house wall, out to the angled wall and the railings
             floor = floor.difference(solidw)   # it ends at the house wall
             floor = max(polys(floor.buffer(.01, join_style=2).buffer(-.01, join_style=2).simplify(.02)), key=lambda g: g.area)
@@ -305,6 +315,8 @@ for b in OLD[:-1]:
                     for w_ in (not_below(S[m][1], lambda p: z(p)+.27), not_below(z, lambda p: S[m][1](p)-.05)): q = shapely.MultiPolygon(polys(q.intersection(w_, grid_size=1e-4)))
                     under += polys(q)
             tucked = unary_union([Polygon()]+[q.buffer(.002, join_style=2) for q in under]); s['e'], s['et'] = band(P, z, W, hidden=tucked)
+            if n in N.get('noline', {}):   # no outline where a neighbour's roof corner lands on this roof
+                q_ = box(*N['noline'][n]); E_ = np.array(s['e'], float).reshape(-1, 3)/1000; uv = (E_[:, :2]-np.array(N['o']))@M2.T; s['et'] = [i_ for t_ in np.array(s['et']).reshape(-1, 3) if not q_.contains(Point(uv[t_].mean(0))) for i_ in map(int, t_)]
         s['d'] = DIRS[round(math.degrees(math.atan2(face[1], face[0]))/45) % 8]
         if o['d'] != s['d']: report.append(f"{n} faces {o['d']} -> {s['d']}")
         vs, ts = [], []

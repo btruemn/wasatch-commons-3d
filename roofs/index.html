@@ -120,7 +120,7 @@ const G=s=>mode==='u'?s.un:s.b,list=()=>mode==='u'?U:B;
 const uh=u=>/^\d/.test(u.k)?'unit-'+u.k.split(' ')[0]:u.k.toLowerCase().replace(' ','-');
 const uname=u=>/&/.test(u.k)?'Units '+u.k:/^\d/.test(u.k)?'Unit '+u.k:u.k;
 
-const VER='ed7ed5c8',DATA='model.json?v=ed7ed5c8'; // VER must match v in model.json; mksite.py sets both
+const VER='50933706',DATA='model.json?v=50933706'; // VER must match v in model.json; mksite.py sets both
 async function start(){
  if(!T||!T.OrbitControls)throw Error('lib');
  let d;for(const c of['no-cache','reload']){const r=await fetch(DATA,{cache:c});if(!r.ok)throw Error('data');d=await r.json();if(d[d.length-1].v===VER)break} // an old saved copy of the data is fetched again
@@ -285,7 +285,7 @@ $('mode').onclick=e=>{const m=e.target.dataset.m;if(m&&m!==mode){setMode(m);sele
 $('info').onclick=e=>{const t=e.target;if(t.id==='pv'||t.id==='nx'){step(t.id==='nx'?1:-1);$(t.id)?.focus()}else if(t.dataset.s){const k=t.dataset.s;select(byId[k],G(byId[k]));document.querySelector(`[data-s="${k}"]`)?.focus({preventScroll:true})}};
 $('f').onsubmit=e=>{e.preventDefault();const t=$('q').value.trim(),r=find(t);$('msg').textContent='';if(!t)return;
  if(r){if(r.m)setMode(r.m);select(r.s||null,r.s?G(r.s):r.b)}
- else{const m=/^[a-z]\d/i.test(t)&&B.find(x=>x.k===t[0].toUpperCase());$('msg').textContent=m?`Building ${m.k} has sections ${m.k}1 to ${m.k}${m.s.length}.`:'Try a roof section like D5, a deck like U15, a building letter, or a unit number from 1 to 26.'}};
+ else{const m=/^[a-z]\d/i.test(t)&&B.find(x=>x.k===t[0].toUpperCase());$('msg').textContent=m?`Building ${m.k} has sections ${m.k}1 to ${m.k}${roofs(m.s).length}.`:'Try a roof section like D5, a deck like U15, a building letter, or a unit number from 1 to 26.'}};
 $('sh').onclick=()=>{const m=$('app').classList.toggle('min');$('sh').setAttribute('aria-expanded',!m);sht()};
 function sht(){const m=$('app').classList.contains('min'),l=matchMedia('(orientation:landscape)').matches;$('shi').textContent=m?(l?'Show panel ▸':'Show ▴'):(l?'Hide ◂':'Hide ▾')}
 matchMedia('(orientation:landscape)').addEventListener('change',sht);sht();

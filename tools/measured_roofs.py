@@ -61,6 +61,34 @@ class Body:
                 for a, b in zip(c, c[1:]):
                     A, B = W(a), W(b); self.tri((*A, zb(a)), (*B, zb(b)), (*B, zt(b)), cs); self.tri((*A, zb(a)), (*B, zt(b)), (*A, zt(a)), cs)
 
+    def stack(self, regions, col):   # side by side blocks of different heights as ONE skin from the ground up: no stacked or overlapping faces, and every corner is shared, so no line can show through
+        R = []
+        for g, h in regions: R += [(shapely.geometry.polygon.orient(q, 1), h) for q in polys(g) if q.area > .002]
+        pts = np.array([c[:2] for q, _ in R for c in q.exterior.coords]); near = lambda c: np.hypot(*(pts-c).T) < .006
+        for i in range(len(pts)): pts[i] = pts[np.argmax(near(pts[i]))]   # the same corner everywhere
+        uniq = np.unique(pts, axis=0); rings = []
+        for q, h in R:
+            c = [tuple(pts[np.argmax(near(np.array(x[:2])))]) for x in q.exterior.coords]; out = []
+            for A, B in zip(c, c[1:]):
+                A_, B_ = np.array(A), np.array(B); d = B_-A_; L = np.hypot(*d)
+                if L < .006: continue
+                t = (uniq-A_)@d/L; off = abs((uniq-A_)[:, 0]*d[1]-(uniq-A_)[:, 1]*d[0])/L
+                out += [A]+[tuple(uniq[j]) for j in np.argsort(t) if off[j] < .006 and .006 < t[j] < L-.006]
+            rings.append((out, h))
+        edge = {(A, B): h for r, h in rings for A, B in zip(r, r[1:]+r[:1])}; level = {}
+        for r, h in rings:
+            for A in r: level.setdefault(A, {0.}).add(h)
+        for r, h in rings:
+            for t in shapely.constrained_delaunay_triangles(Polygon(r)).geoms:
+                q = list(shapely.geometry.polygon.orient(t, 1).exterior.coords)[:3]; self.tri(*[(*W(x), h) for x in q], col); self.tri(*[(*W(x), 0) for x in q[::-1]], col)
+            for A, B in zip(r, r[1:]+r[:1]):
+                h0 = edge.get((B, A), 0.)
+                if h0 >= h: continue
+                l_, r_ = [[(*W(X), z) for z in sorted(level[X] | {h0}) if h0 <= z <= h] for X in (A, B)]; i = j = 0
+                while i < len(l_)-1 or j < len(r_)-1:
+                    if j < len(r_)-1 and (i == len(l_)-1 or r_[j+1][2] <= l_[i+1][2]): self.tri(l_[i], r_[j], r_[j+1], col); j += 1
+                    else: self.tri(l_[i], r_[j], l_[i+1], col); i += 1
+
 
 def label(P, z, sid, up, right, cap, keep):   # biggest upright label that fits, clear of boxes and panels
     asp = .62*len(sid)+.1; free = P.buffer(-.13 if min(P.bounds[2]-P.bounds[0], P.bounds[3]-P.bounds[1]) > 1.2 else -.07).difference(keep); u0, v0, u1, v1 = P.bounds; best = None
@@ -279,15 +307,15 @@ for b in OLD[:-1]:
                 if short < -.003 or .003 < short < .25: print('   angled wall ended', round(short*100, 1), 'cm from the house corner, now on it', k, n); p1[a] = e_-way*half_
                 mid = np.array(p0); mid[a] = (lo[a]+hi[a])/2; far = np.array(mid); far[ax] = p1[ax]; wedge = Polygon([p0, p1, far, mid]).buffer(0); d = dict(d, w=[p0.tolist(), p1.tolist()])
             room = unary_union([rect(-inn, dep-d['room'], lo[a], hi[a])]+([wedge, LineString(d['w']).buffer(.1, cap_style=2)] if wedge else [])); room = max(polys(room.buffer(.01, join_style=2).buffer(-.01, join_style=2)), key=lambda g: g.area)
-            body.solid(room, lambda p: 0, lambda p: zf, 1, 1, 1); body.solid(rect(dep-d['room']-.05, dep, lo[a], hi[a]), lambda p: zf-.28, lambda p: zf-.005, 1, 3, 2)
-            half = dep-1.75; EAR = .05; f0w = abs(d['w'][0][ax]-house[ax]) if d['w'] else 0
+            half = dep-1.75; EAR = .05; f0w = abs(d['w'][0][ax]-house[ax]) if d['w'] else 0; e_ = dep-d['room']; tall, low = [], []
             for s0, s1 in ((lo[a], lo[a]+T_), (hi[a]-T_, hi[a])):   # stucco side walls: tall by the house, low further out
-                near_w = wedge is not None and abs((s0+s1)/2-d['w'][0][a]) < .5; f0 = abs(d['w'][0][ax]-house[ax]) if near_w else -inn
-                body.solid(rect(f0, half, s0, s1), lambda p: zf-.05, lambda p: zf+.95, 1, 1, 1); body.solid(rect(half, dep-d['room'], s0, s1), lambda p: zf-.05, lambda p: zf+.6, 1, 1, 1)
-            if d['w']: body.solid(LineString(d['w']).buffer(.1, cap_style=2), lambda p: zf-.05, lambda p: zf+.95, 1, 1, 1)
-            if d['w']:   # the little notch in the bend between the straight and the angled side wall
-                w_ = d['w'][0]; f_ = abs(w_[ax]-house[ax]); e0_ = lo[a] if abs(w_[a]-lo[a]) < abs(w_[a]-hi[a]) else hi[a]-T_; ends_ = rect(f_, f_+.05, e0_, e0_+T_).union(LineString(d['w']).buffer(.1, cap_style=2).intersection(Point(w_).buffer(.13)))
-                bend = ends_.convex_hull; body.solid(bend, lambda p: zf-.05, lambda p: zf+.949, 1, 1, 1)
+                low.append(rect(half, e_, s0, s1))
+                if wedge is not None and abs((s0+s1)/2-d['w'][0][a]) < .5:   # bends and runs out at an angle to the house wall
+                    q_ = [0, 0]; q_[ax] = house[ax]-sg*half; q_[a] = (s0+s1)/2; tall.append(LineString([q_, *d['w']]).buffer(.1, cap_style=2, join_style=2))
+                else: tall.append(rect(-inn, half, s0, s1))
+            tall, low = unary_union(tall), unary_union(low); inside = max(polys(room.difference(tall.union(low).buffer(.003, join_style=2))), key=lambda g: g.area).buffer(.003, join_style=2)
+            body.stack([(tall, zf+.95), (low, zf+.6), (inside, zf)], 1)
+            body.solid(rect(e_, dep, lo[a], hi[a]).union(rect(e_-.05, e_, lo[a]+.03, hi[a]-.03)), lambda p: zf-.28, lambda p: zf-.005, 1, 3, 2)
             floor = unary_union([rect(-inn, dep-.06, lo[a]+T_, hi[a]-T_), rect(dep-d['room'], dep-.06, lo[a]+EAR, hi[a]-EAR)]+([wedge.difference(LineString(d['w']).buffer(.1, cap_style=2)).difference(rect(f0w, dep, lo[a], lo[a]+T_).union(rect(f0w, dep, hi[a]-T_, hi[a])))] if wedge else []))   # all of the floor you can stand on: back to the house wall, out to the angled wall and the railings
             floor = floor.difference(solidw)   # it ends at the house wall
             floor = max(polys(floor.buffer(.01, join_style=2).buffer(-.01, join_style=2).simplify(.02)), key=lambda g: g.area)

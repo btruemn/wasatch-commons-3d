@@ -229,15 +229,19 @@ for b in OLD[:-1]:
         cells.append(foot)
     gw = .45 if k != 'N' else .2   # N's walls meet at odd angles: close only cracks, not its real recesses
     solidw = unary_union(cells); grooves = solidw.buffer(gw, join_style=2).buffer(-gw, join_style=2).difference(unary_union([solidw.buffer(.002, join_style=2)]+[Q.buffer(.4) for Q in porch])).intersection(everything)
+    flat = solidw.buffer(gw, join_style=2).buffer(-gw, join_style=2)
     for q in polys(grooves):   # narrow slots between two walls that are one flat wall in real life
-        if q.area < .02 or (k == 'N' and q.area > 1.5): continue
+        small = q.area < .02   # a crack a few cm wide where two walls just miss (the seam above B4); a sliver under 2 cm is only rounding
+        if small and (k == 'N' or q.area < .004 or q.minimum_rotated_rectangle.area < .004 or q.buffer(-.008).is_empty): continue
+        if k == 'N' and q.area > 1.5: continue
         for m, (_, y, _) in S.items():
             part = q.intersection(S[m][0]); pieces = [part]   # cut along the lower roofs' edges, so each piece stops under its own roof
             for t in S:
                 if t != m and full[t].intersection(part).area > .004: pieces = [x for y_ in pieces for x in (y_.intersection(full[t]), y_.difference(full[t]))]
             for r in [r for y_ in pieces for r in polys(y_)]:
                 c = r.representative_point(); tops = [S[t][1] for t in S if full[t].buffer(.01).contains(c)]
-                if r.area > .01: body.solid(r.buffer(.01, join_style=2), lambda p: 0, lambda p: min(t(p) for t in tops)-SLAB/2, 1, 1, 1); print(k, 'groove', m, round(r.area, 2), [round(x, 2) for x in r.bounds])
+                if r.area > (.003 if small else .01): body.solid(r.buffer(.002, join_style=2).intersection(flat) if small else r.buffer(.01, join_style=2),   # a small one ends on the walls' own corners, so it is exactly flush
+                                         lambda p: 0, lambda p: min(t(p) for t in tops)-SLAB/2, 1, 1, 1); print(k, 'groove', m, round(r.area, 2), [round(x, 2) for x in r.bounds])
     secs = []
     for o in b['s']:
         s = dict(o); n = s['id']; kind = s.get('k')

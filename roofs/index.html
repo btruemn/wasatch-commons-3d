@@ -134,6 +134,7 @@ async function start(){
 // ---------- scene: x east, y up, z south
 const cv=$('c');let ren,sc,cam,ctl,sun,hemi,treeM,ground,dirty=true,tw=null;
 const bodies=[],secs=[],pins=[],labs=[];
+// polygonOffsetFactor stays 0: a slope-based offset pulls flat outlines through walls when seen nearly edge-on
 let lay=-20;const under=m=>{m.material.depthWrite=false;m.renderOrder=lay++;return m}; // ground layers paint in order, so overlaps never flicker
 const LC=c=>new T.Color(c).convertSRGBToLinear();
 const P=(x,y,z=0)=>new T.Vector3(x,z,-y);
@@ -194,19 +195,19 @@ function build(){
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));g.computeVertexNormals();
   const m=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true,shadowSide:T.DoubleSide}));m.castShadow=m.receiveShadow=true;m.userData.b=b;sc.add(m);bodies.push(m);
   b.b.forEach(q=>{const x=boxAt(q[0],q[1],q[2],q[3],q[4],q[5],q[6],'#f4f3ee');x.userData.b=b;bodies.push(x)});
-  b.p.forEach(q=>{const m=quad(q.p,q.t==='solar'?'#25406b':'#5d5149',.05);m.material.polygonOffset=true;m.material.polygonOffsetFactor=-2;m.material.polygonOffsetUnits=-8});
+  b.p.forEach(q=>{const m=quad(q.p,q.t==='solar'?'#25406b':'#5d5149',.05);m.material.polygonOffset=true;m.material.polygonOffsetFactor=0;m.material.polygonOffsetUnits=-8});
   for(const s of b.s){
    s.b=b;byId[s.id.toUpperCase().replace(/[^A-Z0-9]/g,'')]=s;(s.al||[]).forEach(x=>byId[x]=s);s.col=s.n===1?EST:s.k==='deck'?DECK:s.k==='glass'?GLASS:TINT[s.c];
    if(s.k==='deck')deck(s);
    const g=new T.BufferGeometry();const w=[];for(let i=0;i<s.v.length;i+=3)w.push(s.v[i]/100,s.v[i+2]/100,-s.v[i+1]/100);
    g.setAttribute('position',new T.Float32BufferAttribute(w,3));g.setIndex(s.t);g.computeVertexNormals();
-   const m=s.mesh=new T.Mesh(g,new T.MeshLambertMaterial({color:LC(s.col),side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4,...(s.k==='glass'?{transparent:true,opacity:.55,depthWrite:false}:{})}));m.receiveShadow=true;m.userData.s=s;if(s.k==='glass')m.renderOrder=1;sc.add(m);secs.push(m);
+   const m=s.mesh=new T.Mesh(g,new T.MeshLambertMaterial({color:LC(s.col),side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-4,...(s.k==='glass'?{transparent:true,opacity:.55,depthWrite:false}:{})}));m.receiveShadow=true;m.userData.s=s;if(s.k==='glass')m.renderOrder=1;sc.add(m);secs.push(m);
    const e=[];for(let i=0;i<s.e.length;i+=3)e.push(s.e[i]/1000,s.e[i+2]/1000,-s.e[i+1]/1000); // outline: a band that lies inside the roof's own edge
-   const eg=new T.BufferGeometry();eg.setAttribute('position',new T.Float32BufferAttribute(e,3));eg.setIndex(s.et);sc.add(new T.Mesh(eg,new T.MeshBasicMaterial({color:LC('#4a2f20'),side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-8})));
+   const eg=new T.BufferGeometry();eg.setAttribute('position',new T.Float32BufferAttribute(e,3));eg.setIndex(s.et);sc.add(new T.Mesh(eg,new T.MeshBasicMaterial({color:LC('#4a2f20'),side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-8})));
    const asp=.62*s.id.length+.1,H=160,W=Math.round(H*asp);
    const tx=text(s.id,W,H,x=>{x.font='800 150px Overpass,system-ui,sans-serif';x.textAlign='center';x.textBaseline='alphabetic';const k=Math.min(1,(W-14)/x.measureText(s.id).width);x.translate(W/2,H*.5+52);x.scale(k,1);x.lineJoin='round';x.lineWidth=16;x.strokeStyle='rgba(255,246,230,.9)';x.strokeText(s.id,0,0);x.fillStyle='#1c1410';x.fillText(s.id,0,0)});
    const lg=new T.BufferGeometry();lg.setAttribute('position',new T.Float32BufferAttribute(s.l.flatMap(q=>[q[0],q[2],-q[1]]),3));lg.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));lg.setIndex([0,1,2,0,2,3]);
-   const lm=new T.Mesh(lg,new T.MeshBasicMaterial({map:tx,transparent:true,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));lm.renderOrder=3;lm.up2=P(...s.l[3]).sub(P(...s.l[0])).normalize();lm.flip=false;if(s.lc){lm.dk=s.lc;lm.dz=s.l[0][2];lm.k=0}sc.add(lm);labs.push(lm);
+   const lm=new T.Mesh(lg,new T.MeshBasicMaterial({map:tx,transparent:true,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-2}));lm.renderOrder=3;lm.up2=P(...s.l[3]).sub(P(...s.l[0])).normalize();lm.flip=false;if(s.lc){lm.dk=s.lc;lm.dz=s.l[0][2];lm.k=0}sc.add(lm);labs.push(lm);
   }
   pin(b,'#b3261e','b');
  }

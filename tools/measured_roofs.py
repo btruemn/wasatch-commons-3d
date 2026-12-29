@@ -216,6 +216,8 @@ for b in OLD[:-1]:
         if n in back:   # the wall under this eave is set well back
             q = [-99, -99, 99, 99]; q[i], q[i+2] = sorted((low, low+math.copysign(back[n], s['g']))); cell = cell.difference(box(*q))
         if n in face_: cell = cell.difference(face_[n])
+        if n in N.get('front', {}):   # the wall follows this line, measured from photos, left to right with the house behind it
+            f_ = N['front'][n]; far_ = max(q[1] for q in f_)+1; cell = cell.union(Polygon([*f_, (f_[-1][0], far_), (f_[0][0], far_)])).difference(Polygon([*f_, (f_[-1][0], -99), (f_[0][0], -99)])).difference(box(-99, -99, f_[0][0], far_)); cell = max(polys(cell.buffer(.004, join_style=2).buffer(-.004, join_style=2)), key=lambda q: q.area)
         if n in opened:   # a porch: open below, closed only between the beam and the roof
             u0, u1, v0, v1 = opened[n]; o_ = box(u0, v0, u1, v1); beam = min(z(p) for p in (P if k == 'N' else max(polys(P.intersection(o_)), key=lambda g: g.area)).exterior.coords)-SLAB-.12
             body.solid(tidy(cell.intersection(o_), .2) if k != 'N' else cell.intersection(o_), lambda p: beam, lambda p: max(beam+.02, z(p)-SLAB/2), 1, 1, 1); cell_ = cell.intersection(o_); cell = cell.difference(o_)

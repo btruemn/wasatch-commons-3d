@@ -120,7 +120,7 @@ const G=s=>mode==='u'?s.un:s.b,list=()=>mode==='u'?U:B;
 const uh=u=>/^\d/.test(u.k)?'unit-'+u.k.split(' ')[0]:u.k.toLowerCase().replace(' ','-');
 const uname=u=>/&/.test(u.k)?'Units '+u.k:/^\d/.test(u.k)?'Unit '+u.k:u.k;
 
-const VER='e24f2c26',DATA='model.json?v=e24f2c26'; // VER must match v in model.json; mksite.py sets both
+const VER='9b6e141c',DATA='model.json?v=9b6e141c'; // VER must match v in model.json; mksite.py sets both
 async function start(){
  if(!T||!T.OrbitControls)throw Error('lib');
  let d;for(const c of['no-cache','reload']){const r=await fetch(DATA,{cache:c});if(!r.ok)throw Error('data');d=await r.json();if(d[d.length-1].v===VER)break} // an old saved copy of the data is fetched again
@@ -232,7 +232,7 @@ function loop(){requestAnimationFrame(loop);
  if(tw){tw.t=Math.min(1,tw.t+(calm?1:1/42));const k=tw.t<.5?4*Math.pow(tw.t,3):1-Math.pow(-2*tw.t+2,3)/2;place(tw.a.map((v,i)=>v+(tw.b[i]-v)*k));if(tw.t===1)tw=null;dirty=true}
  ctl.update();if(!dirty)return;dirty=false;
  const px=(mode==='u'?($('view').clientWidth<560?20:30):40)/$('view').clientHeight*2*Math.tan(cam.fov*Math.PI/360);
- for(const p of pins){p.scale.set(px*p.userData.w,px,1);p.visible=p.userData.m===mode&&p.userData.b!==bld&&(mode==='u'||cam.position.distanceTo(p.position)>48)}
+ for(const p of pins){p.scale.set(px*p.userData.w,px,1);p.visible=p.userData.m===mode&&(p.userData.b===bld||mode==='u'||cam.position.distanceTo(p.position)>48)}
  cam.updateMatrixWorld();const cu=new T.Vector3().setFromMatrixColumn(cam.matrixWorld,1);
  const gx=cu.x,gy=-cu.z,gl=Math.hypot(gx,gy)||1;
  for(const m of labs){if(m.dk){turn(m,gx/gl,gy/gl);continue}const d=cu.dot(m.up2),f=m.flip?d<.12:d<-.12;if(f!==m.flip){m.flip=f;m.geometry.attributes.uv.array.set(f?[1,1,0,1,0,0,1,0]:[0,0,1,0,1,1,0,1]);m.geometry.attributes.uv.needsUpdate=true}}

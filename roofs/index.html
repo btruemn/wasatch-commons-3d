@@ -283,7 +283,7 @@ function info(){
 const step=d=>{if(!cur)return;const l=bld.s,i=(l.indexOf(cur)+d+l.length)%l.length;select(l[i],bld)};
 $('b').onclick=e=>{const k=e.target.dataset.b;if(k)select(null,list().find(b=>b.k===k))};
 $('mode').onclick=e=>{const m=e.target.dataset.m;if(m&&m!==mode){setMode(m);select(cur,bld,{stay:true})}};
-$('info').onclick=e=>{const t=e.target;if(t.id==='pv'||t.id==='nx'){step(t.id==='nx'?1:-1);$(t.id)?.focus()}else if(t.dataset.s){const k=t.dataset.s;select(byId[k],G(byId[k]));document.querySelector(`[data-s="${k}"]`)?.focus({preventScroll:true})}};
+$('info').onclick=e=>{const t=e.target;if(t.id==='pv'||t.id==='nx'){step(t.id==='nx'?1:-1);$(t.id)?.focus()}else if(t.dataset.s){const k=t.dataset.s,x=find(k).s;select(x,G(x));document.querySelector(`[data-s="${k}"]`)?.focus({preventScroll:true})}};
 $('f').onsubmit=e=>{e.preventDefault();const t=$('q').value.trim(),r=find(t);$('msg').textContent='';if(!t)return;
  if(r){if(r.m)setMode(r.m);select(r.s||null,r.s?G(r.s):r.b)}
  else{const m=/^[a-z]\d/i.test(t)&&B.find(x=>x.k===t[0].toUpperCase());$('msg').textContent=m?`Building ${m.k} has sections ${m.k}1 to ${m.k}${roofs(m.s).length}.`:'Try a roof section like D5, a deck like U15, a building letter, or a unit number from 1 to 26.'}};

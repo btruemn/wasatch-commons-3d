@@ -146,7 +146,7 @@ for b in OLD[:-1]:
         near[n] = (level, higher)
     # walls stand EAVE in from an open edge. The narrow strips along the ridges are overhangs: the wall is under the ridge.
     wall = {n: Polygon() if n in strips else P if n == 'N13' else P.intersection(unary_union(near[n][0]).buffer(-EAVE, join_style=2)) for n, (P, z, s) in S.items()}
-    deep = {n: box(q[0], q[2], q[1], q[3]) for n, q in N.get('deep', {}).items()}   # no wall here: photos show it stands deeper under this eave than EAVE
+    deep = {n: unary_union([box(q[0], q[2], q[1], q[3]) for q in (Q if isinstance(Q[0], list) else [Q])]) for n, Q in N.get('deep', {}).items()}   # no wall here: photos show it stands deeper under this eave than EAVE
     for n, q in deep.items(): wall[n] = wall[n].difference(q)
     full = {}
     for again in range(2):   # second time round, the walls under the ridge strips are known too and stop a neighbour's roof

@@ -196,6 +196,7 @@ function build(){
   const m=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true,shadowSide:T.DoubleSide}));m.castShadow=m.receiveShadow=true;m.userData.b=b;sc.add(m);bodies.push(m);
   b.b.forEach(q=>{const x=boxAt(q[0],q[1],q[2],q[3],q[4],q[5],q[6],'#f4f3ee');x.userData.b=b;bodies.push(x)});
   b.p.forEach(q=>{const m=quad(q.p,q.t==='solar'?'#25406b':'#5d5149',.05);m.material.polygonOffset=true;m.material.polygonOffsetFactor=0;m.material.polygonOffsetUnits=-8});
+  b.s=roofs(b.s).concat(decks(b.s).sort((x,y)=>parseInt(x.u)-parseInt(y.u))); // decks last, lowest number first
   for(const s of b.s){
    s.b=b;byId[s.id.toUpperCase().replace(/[^A-Z0-9]/g,'')]=s;(s.al||[]).forEach(x=>byId[x]=s);s.col=s.n===1?EST:s.k==='deck'?DECK:s.k==='glass'?GLASS:TINT[s.c];
    if(s.k==='deck')deck(s);
